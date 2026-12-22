@@ -299,6 +299,14 @@ yarn test      # compiles into build-test/ and runs node --test
 yarn build     # dist/, whose entry is dist/singlegate.js
 ```
 
+Run the CLI from source, with no build, against one of Singlegate's environments:
+
+```bash
+SINGLEGATE_ENVIRONMENT=staging yarn singlegate <command>
+```
+
+The built `dist/singlegate.js`, which is the published `singlegate`, talks to production only.
+
 - **Commands are folders.** `src/commands/<group>/<group>.ts` defines a group, every other file in the folder one of
   its commands, and a subfolder a group inside it. Each file exports `register(parent)`; `src/main.ts` reads the
   folders, so adding a file adds a command. Help lists a group's commands by file name, then its groups by folder
@@ -322,9 +330,10 @@ yarn build     # dist/, whose entry is dist/singlegate.js
   and response bodies and enum values all come from that file; the API validates every request, so the CLI does not
   repeat its rules.
 
-- **Environments.** The published CLI talks to production only. Run from source (`src/index.ts`), it takes
-  `SINGLEGATE_ENVIRONMENT=local|staging|production`, for Singlegate's developers; each environment has its own API
-  and its own stored sign-in.
+- **Environments.** The published CLI talks to production only, and refuses `SINGLEGATE_ENVIRONMENT`. Run from
+  source (`yarn singlegate`, which runs `src/index.ts`), it takes `SINGLEGATE_ENVIRONMENT=local|staging|production`,
+  for Singlegate's developers, and production without it; each environment has its own API and its own stored
+  sign-in.
 
 ## Security
 
