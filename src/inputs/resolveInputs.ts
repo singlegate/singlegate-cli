@@ -104,7 +104,7 @@ const looksUp = (spec: AnyInput): boolean =>
 
 /** the names a not-found error lists: the first few, and how many more there are */
 function listedNames(choices: Choice<unknown>[]): string {
-  const names = choices.map((choice) => choice.value);
+  const names = [...new Set(choices.map((choice) => choice.value))];
   const shown = names.slice(0, LISTED_NAMES_LIMIT).join(", ");
   const more = names.length - LISTED_NAMES_LIMIT;
   return more > 0 ? `${shown} and ${more} more` : shown;
@@ -143,27 +143,32 @@ function lookUp(
   choices: Choice<unknown>[],
   named: string,
   values: Record<string, unknown>,
+  stored = false,
 ): Choice<unknown> {
   const sameName = (choice: Choice<unknown>) =>
     choice.value.toLowerCase() === named.toLowerCase();
   const sameValue = (choice: Choice<unknown>) => choice.value === named;
-  const matches = spec.matches ?? (spec.byName ? sameName : sameValue);
+  const typed = spec.matches ?? (spec.byName ? sameName : sameValue);
+  const matches = stored && spec.matchesStored ? spec.matchesStored : typed;
   const found = choices.filter((choice) => matches(choice, named));
   if (found.length === 0) throw notFound(spec, choices, named, values);
   if (spec.byName && found.length > 1) {
     throw new CliError(
-      `More than one ${spec.noun} is named "${named}" (${found.map((choice) => choice.label).join("; ")}), so the name picks none. Rename one first.`,
+      spec.ambiguous?.(named, found, values) ??
+        `More than one ${spec.noun} is named "${named}" (${found.map((choice) => choice.label).join("; ")}), so the name picks none. Rename one first.`,
       EXIT.usage,
     );
   }
   return found[0];
 }
 
-/** resolves one spec whose needs are resolved: given, stored, the only option, or asked */
+/** resolves one spec whose needs are resolved: given, stored, the only option, or asked; nothing for an optional one left out */
 async function resolveOne(
   spec: AnyInput,
   session: InputSession,
-): Promise<{ value: unknown; text: string | string[]; source: InputSource }> {
+): Promise<
+  { value: unknown; text: string | string[]; source: InputSource } | undefined
+> {
   const values = Object.fromEntries(session.values);
   // the API is read only when a resolver uses it, so an input that needs none needs no sign-in
   const context = {
@@ -191,9 +196,16 @@ async function resolveOne(
     if (!spec.choices || !looksUp(spec)) {
       return { value: named, text: named, source };
     }
-    const found = lookUp(spec, await spec.choices(context), named, values);
+    const found = lookUp(
+      spec,
+      await spec.choices(context),
+      named,
+      values,
+      given === undefined,
+    );
     return { value: found.data, text: found.value, source };
   }
+  if (spec.optional) return undefined;
 
   if (!spec.choices) {
     if (!session.interactive) throw missing(spec, session);
@@ -243,9 +255,16 @@ export async function resolveInputs<const Specs extends readonly AnyInput[]>(
 ): Promise<ResolvedValues<Specs>> {
   for (const spec of inDependencyOrder(specs)) {
     if (session.values.has(spec.name)) continue;
-    const { value, text, source } = await resolveOne(spec, session);
-    session.values.set(spec.name, value);
-    session.resolved.push({ spec, text, source });
+    const resolved = await resolveOne(spec, session);
+    session.values.set(spec.name, resolved?.value);
+    // an optional input left out is typed as nothing, so the printed command has no word for it
+    if (resolved) {
+      session.resolved.push({
+        spec,
+        text: resolved.text,
+        source: resolved.source,
+      });
+    }
   }
   return Object.fromEntries(session.values) as ResolvedValues<Specs>;
 }

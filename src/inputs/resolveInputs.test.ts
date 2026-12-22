@@ -4,7 +4,7 @@ import type { Api } from "../api/client";
 import { CliError, EXIT } from "../errors";
 import { nameChoice, textChoice } from "./choice";
 import { fixedChoices } from "./fixedChoices";
-import { defineInput, type AnyInput } from "./input";
+import { defineInput, type AnyInput, type Choice } from "./input";
 import { resolveInputs, type InputSession } from "./resolveInputs";
 import { scriptedPrompter } from "./scriptedInputs";
 
@@ -236,6 +236,57 @@ describe("resolveInputs, for an input picked by name", () => {
         EXIT.notFound,
         'There is no team named "c0r3abc". A team is picked by its name, in any case, not by its slug: Core, Growth.',
       ),
+    );
+  });
+});
+
+describe("resolveInputs, for an optional input and a stored value", () => {
+  /** a flag that only narrows another input: never asked for */
+  const TEAM = defineInput({
+    name: "team",
+    noun: "team",
+    question: "Which team?",
+    needs: [],
+    optional: true,
+    choices: (): Promise<Choice<string | undefined>[]> =>
+      Promise.resolve([textChoice("core")]),
+  });
+
+  it("leaves an optional input out when it is not given: no question, no error, no printed word", async () => {
+    const { session, asked } = sessionOf({}, { answers: [] });
+    assert.deepEqual(await resolveInputs(session, [TEAM]), {
+      team: undefined,
+    });
+    assert.deepEqual(asked, []);
+    assert.deepEqual(session.resolved, []);
+    const given = sessionOf({ team: "core" }).session;
+    assert.deepEqual(await resolveInputs(given, [TEAM]), { team: "core" });
+  });
+
+  it("matches a stored value its own way, a typed one by name, and prints the name for both", async () => {
+    const project = (stored?: string) =>
+      defineInput({
+        name: "project",
+        noun: "project",
+        question: "Which project?",
+        needs: [],
+        byName: true,
+        stored: () => stored,
+        choices: () =>
+          Promise.resolve([nameChoice("Shop", "team Core", "s4h8p2q")]),
+        matchesStored: (choice, slug) => choice.data === slug,
+      });
+    const linked = sessionOf({}).session;
+    assert.deepEqual(await resolveInputs(linked, [project("s4h8p2q")]), {
+      project: "s4h8p2q",
+    });
+    assert.equal(linked.resolved[0].text, "Shop");
+    assert.deepEqual(sourcesOf(linked), ["project:stored"]);
+    // a slug that is typed is not a name, though the same slug stored is found
+    await assert.rejects(
+      resolveInputs(sessionOf({ project: "s4h8p2q" }).session, [project()]),
+      (error: unknown) =>
+        error instanceof CliError && error.exitCode === EXIT.notFound,
     );
   });
 });

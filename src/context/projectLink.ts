@@ -11,7 +11,10 @@ import {
   type PlatformEnvironment,
 } from "../constants/environments";
 
-/** what `singlegate projects link` records in a directory for one environment: slugs only, never secrets */
+/**
+ * what `singlegate projects link` records in a directory for one environment: slugs only, never secrets. A person
+ * gives a project by name; the link keeps its slug, which no rename changes and no other project shares
+ */
 export interface ProjectLink {
   org: string;
   project: string;

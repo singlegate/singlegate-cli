@@ -10,6 +10,7 @@ import {
   orgTarget,
   projectTarget,
   stampTarget,
+  projectName,
   workloadName,
   workloadTarget,
 } from "../inputs/targets";
@@ -226,7 +227,7 @@ async function projectScope(
 ): Promise<VariableScope> {
   const params = await projectTarget(inputs);
   return {
-    label: `project ${params.projectSlug}`,
+    label: `project ${await projectName(inputs)}`,
     list: async (limit) =>
       expectStatus(
         await api.GET(

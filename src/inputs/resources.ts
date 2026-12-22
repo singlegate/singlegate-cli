@@ -33,13 +33,13 @@ const storeChoice = (store: StoreRef, detail: string): Choice<StoreRef> =>
 const noneInStamp =
   (plural: string) =>
   (values: StampValues): string =>
-    `Project ${values.project.slug} has no ${plural} in ${values.stamp}.`;
+    `Project ${values.project.name} has no ${plural} in ${values.stamp}.`;
 
 /** the error when a stamp holds no resource of a kind with the given name */
 const notInStamp =
   (noun: string) =>
   (named: string, values: StampValues): string =>
-    `Project ${values.project.slug} has no ${noun} named "${named}" in ${values.stamp}.`;
+    `Project ${values.project.name} has no ${noun} named "${named}" in ${values.stamp}.`;
 
 /** one of the project's databases in the stamp, by name */
 export const DATABASE = defineInput({

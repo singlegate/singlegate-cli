@@ -94,6 +94,11 @@ export interface InputSpec<
    * whose slug is random and whose name is unique among the choices; an unknown name is an error listing the names
    */
   byName?: boolean;
+  /**
+   * left out when the command line does not give it: it resolves to undefined, with no question and no error, and
+   * its data type says so. For a flag that only narrows another input (--team, for a project name two teams share)
+   */
+  optional?: boolean;
   /** how to give it without a question, after the flag, e.g. "or run `singlegate projects link`" */
   otherWays?: string;
   /**
@@ -107,6 +112,17 @@ export interface InputSpec<
   choices?: (context: ResolverContext<Needs>) => Promise<Choice<Data>[]>;
   /** whether a choice is the one a given name means; left out, its value (whatever its case when `byName`) */
   matches?: (choice: Choice<Data>, named: string) => boolean;
+  /**
+   * whether a choice is the one a stored value means, when what is stored is not what a person types (a linked
+   * directory stores a project's slug, a person gives its name); `matches` when left out
+   */
+  matchesStored?: (choice: Choice<Data>, stored: string) => boolean;
+  /** the error when a given name is that of several choices of a `byName` spec, and how to tell them apart */
+  ambiguous?: (
+    named: string,
+    found: Choice<Data>[],
+    values: InputValues<Needs>,
+  ) => string;
   /** the error when there is nothing to choose from */
   none?: (values: InputValues<Needs>) => string;
   /** the error when a given name is not among the choices */

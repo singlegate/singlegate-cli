@@ -26,6 +26,11 @@ export async function projectTarget(
   return projectParams(await inputs.resolve(PROJECT));
 }
 
+/** the name of the project a command acts on, for its messages */
+export async function projectName(inputs: CommandInputs): Promise<string> {
+  return (await inputs.resolve(PROJECT)).project.name;
+}
+
 /** the project × stamp a resource command acts on */
 export async function stampTarget(inputs: CommandInputs): Promise<StampTarget> {
   const values = await inputs.resolve(PROJECT_STAMP);

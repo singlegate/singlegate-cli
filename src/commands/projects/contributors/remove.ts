@@ -6,7 +6,7 @@ import type { CommandInputs } from "../../../inputs/commandInputs";
 import { ORG, PROJECT } from "../../../inputs/context";
 import { defineInput } from "../../../inputs/input";
 import { projectParams } from "../../../inputs/projectParams";
-import { projectTarget } from "../../../inputs/targets";
+import { projectName, projectTarget } from "../../../inputs/targets";
 import { info } from "../../../output/print";
 import {
   runCommand,
@@ -33,7 +33,7 @@ const CONTRIBUTOR_EMAIL = defineInput({
         `${contributor.user.name} <${contributor.user.email}> (${contributor.role})`,
       ),
     ),
-  none: (values) => `Project ${values.project.slug} has no contributor.`,
+  none: (values) => `Project ${values.project.name} has no contributor.`,
 });
 
 /** removes a member from the project's contributors */
@@ -49,7 +49,7 @@ async function removeContributor(inputs: CommandInputs): Promise<void> {
     ),
     204,
   );
-  info(`Removed ${email} from ${project.projectSlug}.`);
+  info(`Removed ${email} from ${await projectName(inputs)}.`);
 }
 
 /** adds `remove` to `projects contributors`, and returns it */

@@ -38,7 +38,7 @@ singlegate environments create qa --suggested-branch develop
 singlegate environments update production --protected --deploy-access admins
 singlegate regions                                                                 # the organization's regions
 singlegate regions create us --cloud aws --location us-east                        # us-east itself is Singlegate's
-singlegate stamps available --project <slug>                                       # where a project may place workloads
+singlegate stamps available --project shop                                         # where a project may place workloads
 singlegate clouds                                                                  # your private clouds
 singlegate stamps create --environment qa --region us --private-cloud <name>       # on one of them
 singlegate stamps clouds add qa.us --private-cloud <name>                          # more room
@@ -57,19 +57,19 @@ from several repositories.
 
 ```bash
 singlegate projects create shop --team <team name>
-singlegate projects rename "Shop storefront" --project <slug>
+singlegate projects rename "Shop storefront" --project shop
 ```
 
-Singlegate gives each organization and project a short random slug that never changes, such as `k3x9a2m`; `--org` and
-`--project` take it (`singlegate orgs` and `singlegate projects` list them), since two organizations you belong to, or
-two projects in different teams, may share a name.
+`--project` takes the project's name, in any case. A name is unique in its team: when two teams of the organization
+have a project of that name, add `--team <team name>`. An organization is picked by its slug, a short random
+identifier such as `q4m8xk2` that `singlegate orgs` lists, since two organizations you belong to may share a name.
 
 A member outside the project's team can contribute with a role in the project, which applies in every environment:
 
 ```bash
-singlegate projects contributors list --project <slug>
-singlegate projects contributors set ada@example.com --role developer --project <slug>
-singlegate projects contributors remove ada@example.com --project <slug>
+singlegate projects contributors list --project shop
+singlegate projects contributors set ada@example.com --role developer --project shop
+singlegate projects contributors remove ada@example.com --project shop
 ```
 
 ## Pick an organization, project and stamp
@@ -87,7 +87,9 @@ cd ~/code/shop && singlegate projects link --stamp staging.us-east
 singlegate projects unlink
 ```
 
-Any command also takes `--org <slug>` and `--project <slug>`, and those that act in a stamp take `--stamp <slug>`. A
+A link records the project itself, not its name, so it still holds after `projects rename`.
+
+Any command also takes `--org <slug>` and `--project <name>`, and those that act in a stamp take `--stamp <slug>`. A
 project in one stamp needs none named.
 
 ## Questions instead of flags
@@ -97,7 +99,7 @@ which stamp and which workload, each from a list you narrow by typing. Names are
 echo. Afterwards it prints the command that does the same with no question, ready for a script:
 
 ```
-Without questions: singlegate workloads logs web --org q4m8xk2 --project k3x9a2m --stamp production.us-east
+Without questions: singlegate workloads logs web --org q4m8xk2 --project shop --stamp production.us-east
 ```
 
 Nothing is asked without a terminal (CI, a pipe) or with `--no-input`: a missing value is then an error that names
@@ -110,9 +112,9 @@ branch, auto deploy and build triggers, build and runtime settings, size and mac
 `web` in production are two workloads that share a name; a change to one never reaches the other.
 
 Commands take a workload by its **name**, which is unique in its stamp and matched in any case: `web`, `Web` and `WEB`
-are the same workload. The same goes for databases, KV stores, volumes, teams and private clouds. Each also has a
-random slug that never changes (it is in the workload's addresses, and in `info` and `--json` output); commands do not
-take it in place of the name. After `workloads update --name`, use the new name.
+are the same workload. The same goes for projects, databases, KV stores, volumes, teams and private clouds. Each
+also has a random slug that never changes (it is in the workload's addresses, and in `info` and `--json` output);
+commands do not take it in place of the name. After `workloads update --name`, use the new name.
 
 ```bash
 singlegate workloads  # list them in the stamp

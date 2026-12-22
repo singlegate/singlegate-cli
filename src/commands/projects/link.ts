@@ -4,17 +4,28 @@ import { writeProjectLink } from "../../context/projectLink";
 import { info } from "../../output/print";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { runEnvironment } from "../../environment/runEnvironment";
-import { ORG, PROJECT, PROJECT_STAMP } from "../../inputs/context";
+import {
+  ORG,
+  PROJECT,
+  PROJECT_STAMP,
+  PROJECT_TEAM,
+} from "../../inputs/context";
 import { defineInput } from "../../inputs/input";
-import { runCommand, type CommandOptions } from "../../helpers/common.helpers";
+import {
+  runCommand,
+  withProjectNameOptions,
+  type CommandOptions,
+} from "../../helpers/common.helpers";
 
 /** the organization a directory is linked to: named or chosen now, never the one an earlier link or default holds */
 const LINK_ORG = defineInput({ ...ORG, stored: undefined });
 
-/** the project a directory is linked to: named or chosen now, never an earlier link's; the only one is taken */
+/**
+ * the project a directory is linked to, by name: named or chosen now, never an earlier link's; the only one is taken
+ */
 const LINK_PROJECT = defineInput({
   ...PROJECT,
-  needs: [LINK_ORG],
+  needs: [LINK_ORG, PROJECT_TEAM],
   stored: undefined,
   takeOnly: true,
 });
@@ -69,19 +80,19 @@ async function link(
   });
   const where = stamp ? `, stamp ${stamp}` : "";
   info(
-    `Linked this directory to ${orgSlug}/${project.slug}${where} on ${runEnvironment()} in ${path}.`,
+    `Linked this directory to project ${project.name} of organization ${orgSlug}${where} on ${runEnvironment()} in ${path}.`,
   );
 }
 
 /** adds `link` to `projects`, and returns it */
 export function register(parent: Command): Command {
-  return parent
+  const command = parent
     .command("link")
     .description(
       "Link this directory to a project, so commands here need no --org or --project",
     )
-    .option("--org <slug>", "organization")
-    .option("--project <slug>", "project")
+    .option("--org <slug>", "organization");
+  return withProjectNameOptions(command)
     .option(
       "--stamp <slug>",
       "the stamp commands here act on, e.g. staging.us-east (asked for when the project runs in several)",
