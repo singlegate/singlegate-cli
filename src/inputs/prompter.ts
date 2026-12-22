@@ -11,8 +11,14 @@ export interface PromptChoice {
  * so the engine is checked without a terminal
  */
 export interface Prompter {
-  /** one of the choices, from a list narrowed by typing */
-  select(question: string, choices: PromptChoice[]): Promise<string>;
+  /**
+   * one of the choices, from a list narrowed by typing: the choice itself, not its value, since two choices may share
+   * a value (two teams' projects of one name) and only their labels tell them apart
+   */
+  select<Option extends PromptChoice>(
+    question: string,
+    choices: Option[],
+  ): Promise<Option>;
   /** one or more of the choices */
   selectMany(question: string, choices: PromptChoice[]): Promise<string[]>;
   /** a line of text, never empty */

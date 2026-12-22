@@ -7,6 +7,7 @@ import { runEnvironment } from "../environment/runEnvironment";
 import { nameChoice, textChoice } from "./choice";
 import { defineInput, type Choice } from "./input";
 import { projectParams, type ProjectRef } from "./projectParams";
+import { shellQuote } from "./shellQuote";
 
 /** the organization: --org, then the linked directory's, then the default, then the only one */
 export const ORG = defineInput({
@@ -81,6 +82,9 @@ export const PROJECT_TEAM = defineInput({
     `Organization ${values.org} has no team named "${named}".`,
 });
 
+/** the flag that names a project's team, as messages and the printed command write it */
+const PROJECT_TEAM_FLAG = "--team";
+
 /** where a project is looked up, for messages: the organization, or the team --team names in it */
 const projectScope = (values: { org: string; team: TeamRef | undefined }) =>
   values.team
@@ -122,7 +126,18 @@ export const PROJECT = defineInput({
       })),
   matchesStored: (choice, stored) => choice.data.slug === stored,
   ambiguous: (named, found, values) =>
-    `Organization ${values.org} has ${found.length} projects named "${named}", in teams ${found.map((choice) => choice.data.teamName).join(", ")}. Add --team <team name> to pick one.`,
+    `Organization ${values.org} has ${found.length} projects named "${named}", in teams ${found.map((choice) => choice.data.teamName).join(", ")}. Add ${PROJECT_TEAM_FLAG} <team name> to pick one.`,
+  // a name another project of the organization has is printed with its team, so the printed command finds it again
+  printedWith: (chosen, choices, values) => {
+    const shared = choices.some(
+      (other) =>
+        other.data.slug !== chosen.data.slug &&
+        other.value.toLowerCase() === chosen.value.toLowerCase(),
+    );
+    return shared && values.team === undefined
+      ? { flag: PROJECT_TEAM_FLAG, value: shellQuote(chosen.data.teamName) }
+      : undefined;
+  },
   notFound: (named, values) =>
     `${projectScope(values)} has no project named "${named}".`,
   none: (values) => `${projectScope(values)} has no project yet.`,

@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Api } from "../api/client";
+import { writeProjectLink } from "../context/projectLink";
+import { runEnvironment } from "../environment/runEnvironment";
 import { CliError, EXIT } from "../errors";
 import { apiResult } from "../testing/apiResult";
 import { scriptedInputs, scriptedPrompter } from "./scriptedInputs";
@@ -132,6 +137,126 @@ describe("projectTarget", () => {
         EXIT.notFound,
         'Organization acme has no team named "Sales". A team is picked by its name, in any case, not by its slug: Core, Growth.',
       ),
+    );
+  });
+});
+
+describe("the printed command, for a project", () => {
+  let written: string[];
+  let restore: () => void;
+
+  beforeEach(() => {
+    written = [];
+    const original = process.stderr.write.bind(process.stderr);
+    const cwd = process.cwd();
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    restore = () => {
+      process.stderr.write = original;
+      process.chdir(cwd);
+    };
+  });
+
+  afterEach(() => restore());
+
+  /** the command a run that asked for the workload prints, without its "Without questions:" lead */
+  const printed = () =>
+    written.join("").trim().replace("Without questions: ", "");
+
+  /** moves into a new directory linked to the project with this slug, as `projects link` leaves it */
+  function inDirectoryLinkedTo(project: string): void {
+    const dir = mkdtempSync(join(tmpdir(), "singlegate-link-"));
+    writeProjectLink(dir, runEnvironment(), { org: "acme", project });
+    process.chdir(dir);
+  }
+
+  it("picks the project chosen among two of one name, and prints its team", async () => {
+    const { prompter, asked } = scriptedPrompter(["Blog (team Growth)", "web"]);
+    const inputs = scriptedInputs({
+      api,
+      typed: ["workloads", "restart"],
+      opts: { org: "acme", stamp: "staging.us-east" },
+      positionals: { workload: undefined },
+      interactive: true,
+      prompter,
+    });
+    const target = await workloadTarget(inputs);
+    assert.equal(target.projectSlug, "g2b5l8w");
+    assert.equal(target.teamSlug, "gr0wth1");
+    assert.deepEqual(asked[0].choices, ["Shop", "blog", "Blog"]);
+    inputs.printCommand();
+    assert.equal(
+      printed(),
+      "singlegate workloads restart web --project Blog --team Growth",
+    );
+  });
+
+  it("prints the team of a linked project whose name another team's project has", async () => {
+    inDirectoryLinkedTo("b7l1g9x");
+    const inputs = scriptedInputs({
+      api,
+      typed: ["workloads", "restart"],
+      opts: { stamp: "staging.us-east" },
+      positionals: { workload: undefined },
+      interactive: true,
+      prompter: scriptedPrompter(["web"]).prompter,
+    });
+    assert.equal((await workloadTarget(inputs)).projectSlug, "b7l1g9x");
+    inputs.printCommand();
+    assert.equal(
+      printed(),
+      "singlegate workloads restart web --org acme --project blog --team Core",
+    );
+  });
+
+  it("prints no team for a linked project whose name is its alone", async () => {
+    inDirectoryLinkedTo("s4h8p2q");
+    const linked = scriptedInputs({
+      api,
+      typed: ["workloads", "restart"],
+      opts: { stamp: "staging.us-east" },
+      positionals: { workload: undefined },
+      interactive: true,
+      prompter: scriptedPrompter(["web"]).prompter,
+    });
+    await workloadTarget(linked);
+    linked.printCommand();
+    assert.equal(
+      printed(),
+      "singlegate workloads restart web --org acme --project Shop",
+    );
+  });
+
+  it("prints no team for a project chosen by a name that is its alone", async () => {
+    const chosen = scriptedInputs({
+      api,
+      typed: ["workloads", "restart"],
+      opts: { org: "acme", stamp: "staging.us-east" },
+      positionals: { workload: undefined },
+      interactive: true,
+      prompter: scriptedPrompter(["Shop (team Core)", "web"]).prompter,
+    });
+    await workloadTarget(chosen);
+    chosen.printCommand();
+    assert.equal(printed(), "singlegate workloads restart web --project Shop");
+  });
+
+  it("prints no second --team when the team was given", async () => {
+    const inputs = scriptedInputs({
+      api,
+      typed: ["workloads", "restart", "--team", "growth"],
+      opts: { org: "acme", stamp: "staging.us-east", team: "growth" },
+      positionals: { workload: undefined },
+      interactive: true,
+      prompter: scriptedPrompter(["Blog (team Growth)", "web"]).prompter,
+    });
+    assert.equal((await workloadTarget(inputs)).projectSlug, "g2b5l8w");
+    inputs.printCommand();
+    assert.equal(
+      printed(),
+      "singlegate workloads restart --team growth web --project Blog",
     );
   });
 });

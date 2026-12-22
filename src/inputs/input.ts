@@ -1,4 +1,5 @@
 import type { Api } from "../api/client";
+import type { ExtraWord } from "./equivalentCommand";
 
 /** one option an input can take, as its resolver fetched it */
 export interface Choice<Data = string> {
@@ -123,6 +124,15 @@ export interface InputSpec<
     found: Choice<Data>[],
     values: InputValues<Needs>,
   ) => string;
+  /**
+   * another flag the printed command needs for the chosen one to be found again by what is printed for it, however
+   * it was chosen (a question, the linked directory): --team, for a project whose name another team's project has
+   */
+  printedWith?: (
+    chosen: Choice<Data>,
+    choices: Choice<Data>[],
+    values: InputValues<Needs>,
+  ) => ExtraWord | undefined;
   /** the error when there is nothing to choose from */
   none?: (values: InputValues<Needs>) => string;
   /** the error when a given name is not among the choices */

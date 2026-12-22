@@ -2,6 +2,7 @@ import type { Api } from "../api/client";
 import { LISTED_NAMES_LIMIT } from "../constants/inputs";
 import { CliError, EXIT } from "../errors";
 import { flagText } from "./flagText";
+import type { ExtraWord } from "./equivalentCommand";
 import type { AnyInput, Choice, ResolvedValues } from "./input";
 import type { Prompter } from "./prompter";
 
@@ -14,6 +15,8 @@ export interface ResolvedInput {
   /** what the flag or argument takes: one value, or each value of a repeatable flag */
   text: string | string[];
   source: InputSource;
+  /** another flag the printed command needs beside it (see InputSpec.printedWith) */
+  extra?: ExtraWord;
 }
 
 /** one command run's inputs: what was given, whether a person can be asked, and what is resolved so far */
@@ -162,13 +165,26 @@ function lookUp(
   return found[0];
 }
 
+/** what resolving one spec gives: its value, and what the printed command needs for it */
+type Resolution = Omit<ResolvedInput, "spec"> & { value: unknown };
+
+/** one of a spec's choices as its resolution: its data, its value as typed, and the flag it is printed with */
+function chosen(
+  spec: AnyInput,
+  choice: Choice<unknown>,
+  choices: Choice<unknown>[],
+  values: Record<string, unknown>,
+  source: InputSource,
+): Resolution {
+  const extra = spec.printedWith?.(choice, choices, values);
+  return { value: choice.data, text: choice.value, source, extra };
+}
+
 /** resolves one spec whose needs are resolved: given, stored, the only option, or asked; nothing for an optional one left out */
 async function resolveOne(
   spec: AnyInput,
   session: InputSession,
-): Promise<
-  { value: unknown; text: string | string[]; source: InputSource } | undefined
-> {
+): Promise<Resolution | undefined> {
   const values = Object.fromEntries(session.values);
   // the API is read only when a resolver uses it, so an input that needs none needs no sign-in
   const context = {
@@ -196,14 +212,9 @@ async function resolveOne(
     if (!spec.choices || !looksUp(spec)) {
       return { value: named, text: named, source };
     }
-    const found = lookUp(
-      spec,
-      await spec.choices(context),
-      named,
-      values,
-      given === undefined,
-    );
-    return { value: found.data, text: found.value, source };
+    const choices = await spec.choices(context);
+    const found = lookUp(spec, choices, named, values, given === undefined);
+    return chosen(spec, found, choices, values, source);
   }
   if (spec.optional) return undefined;
 
@@ -236,12 +247,15 @@ async function resolveOne(
     };
   }
   if (usable.length === 1 && spec.takeOnly) {
-    return { value: usable[0].data, text: usable[0].value, source: "only" };
+    return chosen(spec, usable[0], choices, values, "only");
   }
   if (!session.interactive) throw missing(spec, session, usable);
+  // the choice itself is answered, so of two with one name the one picked is taken
   const picked = await session.prompter.select(spec.question, choices);
-  const choice = lookUp(spec, usable, picked, values);
-  return { value: choice.data, text: choice.value, source: "asked" };
+  if (!usable.includes(picked)) {
+    throw notFound(spec, usable, picked.value, values);
+  }
+  return chosen(spec, picked, choices, values, "asked");
 }
 
 /**
@@ -259,11 +273,8 @@ export async function resolveInputs<const Specs extends readonly AnyInput[]>(
     session.values.set(spec.name, resolved?.value);
     // an optional input left out is typed as nothing, so the printed command has no word for it
     if (resolved) {
-      session.resolved.push({
-        spec,
-        text: resolved.text,
-        source: resolved.source,
-      });
+      const { text, source, extra } = resolved;
+      session.resolved.push({ spec, text, source, extra });
     }
   }
   return Object.fromEntries(session.values) as ResolvedValues<Specs>;

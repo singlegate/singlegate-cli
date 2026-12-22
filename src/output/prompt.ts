@@ -22,8 +22,11 @@ function toPromptChoice(choice: PromptChoice) {
   };
 }
 
-/** the choices whose label or value holds what was typed, in their own order */
-function narrowed(choices: PromptChoice[], typed: string | undefined) {
+/** the choices whose label or value holds what was typed, in their own order, each answering with itself */
+function narrowed<Option extends PromptChoice>(
+  choices: Option[],
+  typed: string | undefined,
+) {
   const wanted = (typed ?? "").trim().toLowerCase();
   return choices
     .filter(
@@ -31,7 +34,7 @@ function narrowed(choices: PromptChoice[], typed: string | undefined) {
         choice.label.toLowerCase().includes(wanted) ||
         choice.value.toLowerCase().includes(wanted),
     )
-    .map(toPromptChoice);
+    .map((choice) => ({ ...toPromptChoice(choice), value: choice }));
 }
 
 /** runs one question; Ctrl+C ends the command as an interrupted one, with nothing done */
@@ -51,9 +54,9 @@ async function asked<Answer>(question: () => Promise<Answer>): Promise<Answer> {
  * (CommandInputs: a terminal on both ends and no --no-input); nothing here is reached without one
  */
 export const terminalPrompter: Prompter = {
-  select: (question, choices) =>
+  select: <Option extends PromptChoice>(question: string, choices: Option[]) =>
     asked(() =>
-      search(
+      search<Option>(
         {
           message: question,
           pageSize: SELECT_PAGE_SIZE,

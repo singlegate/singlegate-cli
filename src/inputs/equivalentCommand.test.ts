@@ -38,6 +38,29 @@ describe("equivalentCommand", () => {
     );
   });
 
+  it("prints the flag an input is printed with right after it, and never a given input's", () => {
+    const withTeam = (source: InputSource): ResolvedInput => ({
+      ...resolved("project", "blog", source),
+      extra: { flag: "--team", value: "Growth" },
+    });
+    assert.equal(
+      equivalentCommand(
+        ["workloads"],
+        [withTeam("stored"), resolved("stamp", "production.us", "only")],
+        new Set(),
+      ),
+      "singlegate workloads --project blog --team Growth --stamp production.us",
+    );
+    assert.equal(
+      equivalentCommand(
+        ["workloads", "--project", "blog", "--team", "growth"],
+        [withTeam("given")],
+        new Set(),
+      ),
+      "singlegate workloads --project blog --team growth",
+    );
+  });
+
   it("repeats a repeatable flag per value and types attributes in kebab case", () => {
     assert.equal(
       equivalentCommand(

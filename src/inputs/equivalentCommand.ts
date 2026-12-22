@@ -11,20 +11,34 @@ export interface ExtraWord {
   value?: string;
 }
 
-/** what is typed for one resolved input: its value for an argument, its flag and value for an option */
+/** extra words as typed: each flag, with its value when it takes one */
+const extraWords = (extras: readonly ExtraWord[]): string[] =>
+  extras.flatMap((extra) =>
+    extra.value === undefined ? [extra.flag] : [extra.flag, extra.value],
+  );
+
+/**
+ * what is typed for one resolved input: its value for an argument, its flag and value for an option, and the flag
+ * it is printed with, which is an option whichever the input is
+ */
 function wordsFor(
   input: ResolvedInput,
   positionals: ReadonlySet<string>,
-): { positional: boolean; words: string[] } {
+): { positional: boolean; words: string[]; extra: string[] } {
   const attribute = input.spec.flag ?? input.spec.name;
   const positional = positionals.has(attribute);
   const values = Array.isArray(input.text) ? input.text : [input.text];
   const printed = values.map((value) =>
     input.spec.secret ? SECRET_PLACEHOLDER : shellQuote(value),
   );
-  if (positional) return { positional, words: printed };
+  const extra = extraWords(input.extra ? [input.extra] : []);
+  if (positional) return { positional, words: printed, extra };
   const flag = flagText(attribute, false);
-  return { positional, words: printed.flatMap((value) => [flag, value]) };
+  return {
+    positional,
+    words: printed.flatMap((value) => [flag, value]),
+    extra,
+  };
 }
 
 /**
@@ -45,9 +59,9 @@ export function equivalentCommand(
     CLI_COMMAND_NAME,
     ...typed.map(shellQuote),
     ...settled.filter((input) => input.positional).flatMap((i) => i.words),
-    ...settled.filter((input) => !input.positional).flatMap((i) => i.words),
-    ...extras.flatMap((extra) =>
-      extra.value === undefined ? [extra.flag] : [extra.flag, extra.value],
+    ...settled.flatMap((input) =>
+      input.positional ? input.extra : [...input.words, ...input.extra],
     ),
+    ...extraWords(extras),
   ].join(" ");
 }
