@@ -19,6 +19,7 @@ import { NO_VARIABLE_CONSUMERS } from "../constants/variables";
 import { SESSION_REASON_REQUIRED_IN } from "../constants/session";
 import { defineInput } from "../inputs/input";
 import { runEnvironment } from "../environment/runEnvironment";
+import { INTERRUPTED_EXIT } from "../constants/inputs";
 
 /** options every command accepts (set on the root program) */
 export interface GlobalOptions {
@@ -148,9 +149,6 @@ export function withWorkloadOptions(command: Command): Command {
 export interface WriteOptions extends CommandOptions {
   idempotencyKey?: string;
 }
-
-/** the exit status of a process stopped by Ctrl-C */
-const INTERRUPTED_EXIT = 130;
 
 /** how to repeat a write without doing it twice */
 const keyHint = (key: string) =>
