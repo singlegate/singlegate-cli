@@ -37,12 +37,12 @@ singlegate environments                                                         
 singlegate environments create qa --suggested-branch develop
 singlegate environments update production --protected --deploy-access admins
 singlegate regions                                                                 # the organization's regions
-singlegate regions create us-east --cloud aws --location us-east
-singlegate stamps available --project <slug>                                       # where a project may place workloads
+singlegate regions create us --cloud aws --location us-east                        # us-east itself is Singlegate's
+singlegate stamps available --project shop                                         # where a project may place workloads
 singlegate clouds                                                                  # your private clouds
-singlegate stamps create --environment qa --region us-east --private-cloud <slug>  # on one of them
-singlegate stamps clouds add qa.us-east --private-cloud <slug>                     # more room
-singlegate stamps clouds remove qa.us-east --private-cloud <slug>                  # refused while a project is on it
+singlegate stamps create --environment qa --region us --private-cloud <name>       # on one of them
+singlegate stamps clouds add qa.us --private-cloud <name>                          # more room
+singlegate stamps clouds remove qa.us --private-cloud <name>                       # refused while a project is on it
 ```
 
 In a protected environment nothing deploys automatically: builds are made from git as anywhere else, and a person
@@ -56,14 +56,18 @@ has no repository of its own: each workload names the repository it is built fro
 from several repositories.
 
 ```bash
-singlegate projects create shop --team <team>
-singlegate projects rename "Shop storefront" --project <slug>
+singlegate projects create shop --team <team name>
+singlegate projects rename "Shop storefront" --project shop
 ```
+
+`--project` takes the project's name, in any case. A name is unique in its team: when two teams of the organization
+have a project of that name, add `--team <team name>`. An organization is picked by its slug, a short random
+identifier such as `q4m8xk2` that `singlegate orgs` lists, since two organizations you belong to may share a name.
 
 A member outside the project's team can contribute with a role in the project, which applies in every environment:
 
 ```bash
-singlegate projects contributors --project shop
+singlegate projects contributors list --project shop
 singlegate projects contributors set ada@example.com --role developer --project shop
 singlegate projects contributors remove ada@example.com --project shop
 ```
@@ -75,15 +79,17 @@ no `--org`, `--project` or `--stamp`:
 
 ```bash
 singlegate orgs                              # your organizations
-singlegate orgs switch acme                  # the organization commands use by default
-singlegate orgs create "Acme Labs" # your own organization and its first team (--team), with the platform's default environments
+singlegate orgs switch <slug>                # the organization commands use by default
+singlegate orgs create "Acme Labs"           # your own organization and its first team (--team), with the platform's default environments
 singlegate orgs update --no-platform-stamps  # turn Singlegate's stamps off for all its teams (--platform-stamps: on)
 singlegate projects                          # the organization's projects
 cd ~/code/shop && singlegate projects link --stamp staging.us-east
 singlegate projects unlink
 ```
 
-Any command also takes `--org <slug>` and `--project <slug>`, and those that act in a stamp take `--stamp <slug>`. A
+A link records the project itself, not its name, so it still holds after `projects rename`.
+
+Any command also takes `--org <slug>` and `--project <name>`, and those that act in a stamp take `--stamp <slug>`. A
 project in one stamp needs none named.
 
 ## Questions instead of flags
@@ -93,7 +99,7 @@ which stamp and which workload, each from a list you narrow by typing. Names are
 echo. Afterwards it prints the command that does the same with no question, ready for a script:
 
 ```
-Without questions: singlegate workloads logs web --org acme --project shop --stamp production.us-east
+Without questions: singlegate workloads logs web --org q4m8xk2 --project shop --stamp production.us-east
 ```
 
 Nothing is asked without a terminal (CI, a pipe) or with `--no-input`: a missing value is then an error that names
@@ -105,11 +111,16 @@ A workload is a service, worker, scheduled job or frontend in one stamp. It keep
 branch, auto deploy and build triggers, build and runtime settings, size and machine tier. The `web` in staging and the
 `web` in production are two workloads that share a name; a change to one never reaches the other.
 
+Commands take a workload by its **name**, which is unique in its stamp and matched in any case: `web`, `Web` and `WEB`
+are the same workload. The same goes for projects, databases, KV stores, volumes, teams and private clouds. Each
+also has a random slug that never changes (it is in the workload's addresses, and in `info` and `--json` output);
+commands do not take it in place of the name. After `workloads update --name`, use the new name.
+
 ```bash
 singlegate workloads  # list them in the stamp
 singlegate workloads info web
 singlegate workloads create --stamp staging.us-east --name web --type service \
-  --repo <repo id> --git-installation <id> --branch release --trigger tag:v*
+  --repo <repo id> --git-installation <id> --branch release --trigger 'tag:v*'
 singlegate workloads update web --health-check-path /healthz --build-size medium
 singlegate workloads update web --branch main --auto-deploy
 singlegate workloads update web --stamp production.us-east --replicas 3 --cpu 500 --memory 1024
@@ -128,12 +139,12 @@ singlegate workloads delete web --stamp staging.eu
 
 ```bash
 singlegate workloads build web --follow          # build the head of the workload's branch
-singlegate workloads deploy web --follow         # release the newest succeeded build in the stamp
+singlegate workloads deploy web --follow         # release the newest succeeded build of the workload's branch
 singlegate workloads deploy web --build 42       # a specific build of the workload's branch or a tag
 singlegate workloads deploy web --skip-canary    # all traffic at once, no canary
 singlegate workloads restart web                 # replace its replicas one at a time; they read the current variables
-singlegate workloads builds --workload web       # its builds, and why one was not deployed by itself
-singlegate workloads deployments --workload web  # its recent deployments
+singlegate workloads builds web                  # its builds, and why one was not deployed by itself
+singlegate workloads deployments web             # its recent deployments
 singlegate workloads expose web internal         # reachable only by the project's other workloads; redeploys what runs
 singlegate workloads canary promote web          # send all traffic to the canary
 singlegate workloads canary rollback web         # stop the canary; traffic returns to the active release
@@ -145,15 +156,15 @@ and `singlegate workloads deploy` releases it.
 
 ## Environment variables
 
-Variables are set at a level: the organization, a team, the project, a stamp or a workload; the narrowest wins. Every change saves a new version. Redeploy for running replicas to pick it
-up.
+Variables are set at a level: the organization, a team, the project, a stamp or a workload; the narrowest wins. Every
+change saves a new version. Redeploy or restart for running replicas to pick it up.
 
 ```bash
 singlegate env list --workload web                                            # what web gets in the stamp, and where each comes from
 singlegate env set DATABASE_URL --level workload --workload web --secret      # asks for the value, hidden
 singlegate env set LOG_LEVEL=debug --level stamp --stamp staging.us-east      # every workload in the stamp
-singlegate env set NEXT_PUBLIC_API=… --level workload --workload web --build  # builds see it too
-singlegate env set NPM_TOKEN --level project --build --secret --from-file ./npm-token
+singlegate env set NEXT_PUBLIC_API=… --level workload --workload web          # not a secret, so builds see it too
+singlegate env set NPM_TOKEN --level project --build --secret --from-file ./npm-token  # a secret builds see as well
 singlegate env unset OLD_KEY --level workload --workload web
 singlegate env reveal DATABASE_URL --level workload --workload web            # needs Update; recorded in the audit log
 singlegate env history --level project
@@ -194,8 +205,8 @@ A database comes in Singlegate's sizes, fixed once it is created: `db-xs` (2 sha
 2 GB), `db-m` (2 shared CPU, 4 GB), `db-l` (2 CPU, 8 GB), `db-xl` (4 CPU, 16 GB), `db-2xl` (8 CPU, 32 GB), and with more
 memory `db-mem-l` (2 CPU, 16 GB) and `db-mem-xl` (4 CPU, 32 GB).
 
-`--role` is `read` (the default), `write` or `admin`. Sessions are short-lived; `--ttl` asks for another length, up
-to the platform's limit. `--reason` is kept in the session record.
+`--role` is `read`, `write` or `admin`, and is asked for when not given. Sessions are short-lived; `--ttl` asks for
+another length, up to the platform's limit. `--reason` is kept in the session record.
 
 ## KV stores
 
@@ -207,6 +218,8 @@ singlegate kv info cache
 singlegate kv cli cache                   # valkey-cli or redis-cli, signed in
 singlegate kv connect cache --role write  # a local port for any client
 ```
+
+`--role` is `read` or `write`.
 
 ## Storage and domains
 
@@ -258,6 +271,9 @@ singlegate tokens list
 singlegate tokens revoke "deploy bot"
 ```
 
+A grant names its team, project and workload by slug: `singlegate projects` lists the first two, and
+`singlegate workloads` each workload's.
+
 ## Scripting
 
 - `--json` prints machine-readable JSON on stdout; messages go to stderr.
@@ -285,6 +301,14 @@ yarn test      # compiles into build-test/ and runs node --test
 yarn build     # dist/, whose entry is dist/singlegate.js
 ```
 
+Run the CLI from source, with no build, against one of Singlegate's environments:
+
+```bash
+SINGLEGATE_ENVIRONMENT=staging yarn singlegate <command>
+```
+
+The built `dist/singlegate.js`, which is the published `singlegate`, talks to production only.
+
 - **Commands are folders.** `src/commands/<group>/<group>.ts` defines a group, every other file in the folder one of
   its commands, and a subfolder a group inside it. Each file exports `register(parent)`; `src/main.ts` reads the
   folders, so adding a file adds a command. Help lists a group's commands by file name, then its groups by folder
@@ -294,6 +318,10 @@ yarn build     # dist/, whose entry is dist/singlegate.js
   `workloads.helpers.ts` for `workloads`, `workloads.canary.helpers.ts` for `workloads canary`, each with its tests
   beside it in `<name>.helpers.test.ts`. What more than one group uses is in `common.helpers.ts`. Tables of data
   (labels, help texts, the identity setup snippets) are in `src/constants/`.
+- **What a command needs is an input** declared in `src/inputs/`, resolved the same way everywhere: the command
+  line, the linked directory, then a question. A resource whose slug is random and whose name is unique where it is
+  picked (a workload in its stamp) is declared `byName`: the name is looked up, in any case, and the API is called
+  with its slug.
 - **The API's types are generated** from its OpenAPI document into `src/api/schema.gen.ts`, which is checked in:
 
   ```bash
@@ -304,9 +332,10 @@ yarn build     # dist/, whose entry is dist/singlegate.js
   and response bodies and enum values all come from that file; the API validates every request, so the CLI does not
   repeat its rules.
 
-- **Environments.** The published CLI talks to production only. Run from source (`src/index.ts`), it takes
-  `SINGLEGATE_ENVIRONMENT=local|staging|production`, for Singlegate's developers; each environment has its own API
-  and its own stored sign-in.
+- **Environments.** The published CLI talks to production only, and refuses `SINGLEGATE_ENVIRONMENT`. Run from
+  source (`yarn singlegate`, which runs `src/index.ts`), it takes `SINGLEGATE_ENVIRONMENT=local|staging|production`,
+  for Singlegate's developers, and production without it; each environment has its own API and its own stored
+  sign-in.
 
 ## Security
 

@@ -25,15 +25,15 @@ async function listDatabases(
     databases,
     Boolean(opts.json),
     (database) => ({
-      slug: database.slug,
       name: database.name,
+      slug: database.slug,
       engine: database.engine,
       status: resourceStatusText(database),
       size: database.size,
     }),
     [
-      ["slug", "slug"],
       ["name", "name"],
+      ["slug", "slug"],
       ["engine", "engine"],
       ["status", "status"],
       ["size", "size"],

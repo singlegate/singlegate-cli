@@ -26,15 +26,15 @@ async function listKvStores(
     stores,
     Boolean(opts.json),
     (store) => ({
-      slug: store.slug,
       name: store.name,
+      slug: store.slug,
       mode: store.mode,
       status: resourceStatusText(store),
       memoryGb: store.memoryMiB / MIB_PER_GB,
     }),
     [
-      ["slug", "slug"],
       ["name", "name"],
+      ["slug", "slug"],
       ["mode", "mode"],
       ["status", "status"],
       ["memoryGb", "memory (GB)"],

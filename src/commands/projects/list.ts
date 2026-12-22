@@ -18,14 +18,16 @@ async function listProjects(
     projects,
     Boolean(opts.json),
     (project) => ({
-      slug: project.slug,
       name: project.name,
-      team: project.team.slug,
+      slug: project.slug,
+      team: project.team.name,
+      teamSlug: project.team.slug,
     }),
     [
-      ["slug", "slug"],
       ["name", "name"],
+      ["slug", "slug"],
       ["team", "team"],
+      ["teamSlug", "team slug"],
     ],
   );
 }

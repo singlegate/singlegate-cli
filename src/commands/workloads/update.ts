@@ -36,7 +36,6 @@ async function updateWorkload(
   const body = apiBody<"updateWorkload">(workloadUpdateBody(opts));
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
   await withIdempotencyKey(opts, async (key) => {
     const workload = expectStatus(
       await sendWrite(key, (request) =>

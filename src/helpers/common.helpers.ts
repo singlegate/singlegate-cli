@@ -66,17 +66,27 @@ export async function runCommand<Options extends GlobalOptions>(
   }
 }
 
-/** adds the --org and --project options that pick the project a command acts on */
-export function withProjectOptions(command: Command): Command {
+/** adds --project, and --team for a project name two of the organization's teams share */
+export function withProjectNameOptions(command: Command): Command {
   return command
     .option(
-      "--org <slug>",
-      "organization (default: linked directory, `singlegate orgs switch`, or the only one; else asked)",
+      "--project <name>",
+      "project, by its name (default: linked directory; else asked)",
     )
     .option(
-      "--project <slug>",
-      "project (default: linked directory; else asked)",
+      "--team <name>",
+      "the project's team, when two teams have a project of that name",
     );
+}
+
+/** adds the --org, --project and --team options that pick the project a command acts on */
+export function withProjectOptions(command: Command): Command {
+  return withProjectNameOptions(
+    command.option(
+      "--org <slug>",
+      "organization (default: linked directory, `singlegate orgs switch`, or the only one; else asked)",
+    ),
+  );
 }
 
 /** adds --stamp, and the options that pick its project */
@@ -131,7 +141,7 @@ export const optionalInt = (value: string | undefined, flag: string) =>
 
 /** adds --workload and the options that pick its stamp */
 export function withWorkloadOptions(command: Command): Command {
-  return withStampOptions(command.option("--workload <slug>", "workload"));
+  return withStampOptions(command.option("--workload <name>", "the workload"));
 }
 
 /** options of a command that writes: --idempotency-key, besides the shared ones */
@@ -393,13 +403,13 @@ export function connectionVariablesErrorRows(resource: {
 
 /**
  * which workloads receive a database's or KV store's variables, for its `info`: the stamp's workloads by
- * slug (its services, workers, scheduled jobs and server-rendered frontends), or that none does
+ * name (its services, workers, scheduled jobs and server-rendered frontends), or that none does
  */
 export function variableConsumersText(
-  workloads: readonly { slug: string }[],
+  workloads: readonly { name: string }[],
 ): string {
   if (workloads.length === 0) return NO_VARIABLE_CONSUMERS;
-  return workloads.map((workload) => workload.slug).join(", ");
+  return workloads.map((workload) => workload.name).join(", ");
 }
 
 /** the names of the private clouds that serve a stamp, the first it was created on first */

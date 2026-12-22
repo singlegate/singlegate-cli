@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import { runTerminal, TerminalRefusedError } from "../../broker/terminal";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import { CliError, EXIT } from "../../errors";
 import { info } from "../../output/print";
 import {
@@ -33,13 +33,13 @@ async function openShell(
 ): Promise<void> {
   const ttlSeconds = parseTtl(opts.ttl);
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   const reason = await sessionReason(inputs, opts.reason);
   // the shell stays open, so the command that needs no question is printed now
   inputs.printCommand();
   const { session, api } = inputs.signedIn;
 
-  info(`Opening a shell in ${slug}…`);
+  info(`Opening a shell in ${name}…`);
   const containerSession = expectStatus(
     await api.POST(
       "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/container-sessions",

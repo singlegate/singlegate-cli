@@ -1,7 +1,7 @@
 import { expectStatus } from "../api/client";
 import { CliError, EXIT } from "../errors";
 import type { CommandInputs } from "../inputs/commandInputs";
-import { workloadTarget } from "../inputs/targets";
+import { workloadName, workloadTarget } from "../inputs/targets";
 import {
   sendWrite,
   withIdempotencyKey,
@@ -20,7 +20,7 @@ export async function settleCanary(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   const canary = expectStatus(
     await api.GET(
       "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/deployments",
@@ -30,7 +30,7 @@ export async function settleCanary(
   ).data.find((deployment) => deployment.status === "canary");
   if (!canary) {
     throw new CliError(
-      `${slug} has no canary release to ${action}.`,
+      `${name} has no canary release to ${action}.`,
       EXIT.notFound,
     );
   }

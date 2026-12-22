@@ -141,7 +141,7 @@ const KV_STORE_ACCESS_ROLE = defineInput({
 export async function openSession(inputs: CommandInputs, opts: SessionOptions) {
   const port = parsePositiveInt(opts.port, "--port", true);
   const ttlSeconds = opts.ttl ? parsePositiveInt(opts.ttl, "--ttl") : undefined;
-  const { store: slug } = await inputs.resolve(KV_STORE);
+  const { slug } = (await inputs.resolve(KV_STORE)).store;
   const { role } = await inputs.resolve(KV_STORE_ACCESS_ROLE);
   const target = { ...(await stampTarget(inputs)), kvStoreSlug: slug };
   const reason = await sessionReason(inputs, opts.reason);

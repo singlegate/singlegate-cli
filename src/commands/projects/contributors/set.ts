@@ -8,7 +8,7 @@ import type { CommandInputs } from "../../../inputs/commandInputs";
 import { ORG } from "../../../inputs/context";
 import { fixedChoices } from "../../../inputs/fixedChoices";
 import { defineInput } from "../../../inputs/input";
-import { projectTarget } from "../../../inputs/targets";
+import { projectName, projectTarget } from "../../../inputs/targets";
 import {
   apiBody,
   runCommand,
@@ -79,7 +79,7 @@ async function setContributor(
       contributor,
       key,
       opts,
-      `${email} is ${contributor.role} of ${project.projectSlug}.`,
+      `${email} is ${contributor.role} of ${await projectName(inputs)}.`,
     );
   });
 }

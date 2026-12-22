@@ -167,7 +167,7 @@ export function register(parent: Command): Command {
         "frontend), and the stamp's environment's suggested branch with the default auto deploy and triggers. In a\n" +
         "protected environment auto deploy starts off: a person deploys each build there. For example:\n" +
         "  singlegate workloads create --stamp staging.us-east --name web --type service \\\n" +
-        "    --repo <repo id> --git-installation <id> --branch release --trigger tag:v*",
+        "    --repo <repo id> --git-installation <id> --branch release --trigger 'tag:v*'",
     )
     .action((_opts, cmd: Command) => runCommand(cmd, {}, createWorkload));
 }

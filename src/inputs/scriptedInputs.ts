@@ -24,12 +24,19 @@ export function scriptedPrompter(
     return Promise.resolve(remaining.shift() as Answer);
   };
   const prompter: Prompter = {
-    select: (question, choices) =>
-      answer({
+    // a scripted answer names a choice by its label, or by its value when no label is that
+    select: async (question, choices) => {
+      const named = await answer<string>({
         kind: "select",
         question,
         choices: choices.map((choice) => choice.value),
-      }),
+      });
+      const chosen =
+        choices.find((choice) => choice.label === named) ??
+        choices.find((choice) => choice.value === named);
+      if (!chosen) throw new Error(`No choice of "${question}" is ${named}.`);
+      return chosen;
+    },
     selectMany: (question, choices) =>
       answer({
         kind: "selectMany",

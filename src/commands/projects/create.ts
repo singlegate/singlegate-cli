@@ -58,7 +58,7 @@ export function register(parent: Command): Command {
       "Create a project; it uses the organization's environments (`singlegate environments`), and each workload in it names its own repository",
     )
     .option("--org <slug>", "organization")
-    .option("--team <slug>", "the team that owns it")
+    .option("--team <name>", "the team that owns it")
     .action((name: string | undefined, _opts, cmd: Command) =>
       runCommand(cmd, { name }, createProject),
     );

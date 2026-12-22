@@ -21,3 +21,6 @@ export const PLATFORM_CLOUD_NAME = "Singlegate's cloud";
 
 /** how the organization's own stamps are marked where a stamp is chosen, as in the console */
 export const OWN_CLOUD_NAME = "Your cloud";
+
+/** how many existing names an error lists when a given name matches none; the rest are counted */
+export const LISTED_NAMES_LIMIT = 10;

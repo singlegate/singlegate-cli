@@ -26,7 +26,7 @@ async function updateKvStore(
   opts: CommandOptions & KvStoreUpdateFlags,
 ): Promise<void> {
   const { api } = inputs;
-  const { store: slug } = await inputs.resolve(KV_STORE);
+  const { slug } = (await inputs.resolve(KV_STORE)).store;
   const params = { ...(await stampTarget(inputs)), kvStoreSlug: slug };
   const current = expectStatus(
     await api.GET(

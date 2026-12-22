@@ -11,7 +11,7 @@ import { projectParams, type ProjectTarget } from "./projectParams";
 /** a project × stamp's path parameters: where its databases, stores, volumes and sandboxes live */
 export type StampTarget = ProjectTarget & { stampSlug: string };
 
-/** a workload's path parameters: the workload's slug within its stamp */
+/** a workload's path parameters: its stamp's, and the slug its name was looked up for */
 export type WorkloadTarget = StampTarget & { workloadSlug: string };
 
 /** the organization a command acts on */
@@ -24,6 +24,11 @@ export async function projectTarget(
   inputs: CommandInputs,
 ): Promise<ProjectTarget> {
   return projectParams(await inputs.resolve(PROJECT));
+}
+
+/** the name of the project a command acts on, for its messages */
+export async function projectName(inputs: CommandInputs): Promise<string> {
+  return (await inputs.resolve(PROJECT)).project.name;
 }
 
 /** the project × stamp a resource command acts on */
@@ -48,6 +53,11 @@ export async function workloadTarget(
   return {
     ...projectParams(values),
     stampSlug: values.stamp,
-    workloadSlug: values.workload,
+    workloadSlug: values.workload.slug,
   };
+}
+
+/** the name of the workload a command acts on, for its messages and the commands it suggests */
+export async function workloadName(inputs: CommandInputs): Promise<string> {
+  return (await inputs.resolve(WORKLOAD)).workload.name;
 }

@@ -3,8 +3,12 @@ import { expectStatus } from "../../api/client";
 import { info, printJson } from "../../output/print";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { defineInput } from "../../inputs/input";
-import { projectTarget } from "../../inputs/targets";
-import { runCommand, type CommandOptions } from "../../helpers/common.helpers";
+import { projectName, projectTarget } from "../../inputs/targets";
+import {
+  runCommand,
+  withProjectNameOptions,
+  type CommandOptions,
+} from "../../helpers/common.helpers";
 
 /** the project's new name */
 const NEW_PROJECT_NAME = defineInput({
@@ -24,6 +28,7 @@ async function renameProject(
 ): Promise<void> {
   const { api } = inputs;
   const params = await projectTarget(inputs);
+  const previous = await projectName(inputs);
   const { name } = await inputs.resolve(NEW_PROJECT_NAME);
   const project = expectStatus(
     await api.PATCH(
@@ -37,20 +42,20 @@ async function renameProject(
     return;
   }
   info(
-    `Renamed ${params.orgSlug}/${project.slug}: it is now named ${project.name}.`,
+    `Renamed ${previous}: it is now named ${project.name}. Commands take the new name.`,
   );
 }
 
 /** adds `rename` to `projects`, and returns it */
 export function register(parent: Command): Command {
-  return parent
+  const command = parent
     .command("rename [name]")
     .description(
       "Rename the project (--project, or the linked directory's); its slug, stamps and what runs there stay as they are",
     )
-    .option("--org <slug>", "organization")
-    .option("--project <slug>", "project")
-    .action((name: string | undefined, _opts, cmd: Command) =>
+    .option("--org <slug>", "organization");
+  return withProjectNameOptions(command).action(
+    (name: string | undefined, _opts, cmd: Command) =>
       runCommand(cmd, { name }, renameProject),
-    );
+  );
 }

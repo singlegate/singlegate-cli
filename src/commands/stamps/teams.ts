@@ -34,7 +34,7 @@ async function setStampTeams(
     printJson(stamp);
     return;
   }
-  const granted = stamp.teams.map((team) => team.slug).join(", ");
+  const granted = stamp.teams.map((team) => team.name).join(", ");
   info(
     granted
       ? `${stamp.slug} is used by: ${granted}.`
@@ -50,7 +50,7 @@ export function register(parent: Command): Command {
       "Set exactly which teams may use a stamp (replaces the list; removing a team that uses it is refused)",
     )
     .option("--org <slug>", "organization")
-    .option("--team <slug>", "a team to grant (repeatable)", collect, [])
+    .option("--team <name>", "a team to grant (repeatable)", collect, [])
     .option("--no-team", "grant no team")
     .action((stamp: string | undefined, _opts, cmd: Command) =>
       runCommand(cmd, { stamp }, setStampTeams),

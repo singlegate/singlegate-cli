@@ -50,7 +50,7 @@ async function copyStamp(
   const body = apiBody<"copyProjectStamp">({
     targetStampSlug: to,
     workloads: copyBranches(
-      workloads.map((workload) => workload.slug),
+      workloads,
       expectStatus(targetDefaults, 200).branch,
       opts.branch,
     ),
@@ -97,7 +97,7 @@ export function register(parent: Command): Command {
         )
         .option(
           "--branch <workload=branch>",
-          "the branch a workload's copy follows, by the source workload's slug (repeatable; default: the target environment's suggested branch, required where it has none)",
+          "the branch a workload's copy follows, by the source workload's name (repeatable; default: the target environment's suggested branch, required where it has none)",
           collect,
           [],
         ),

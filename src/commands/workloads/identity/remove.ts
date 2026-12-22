@@ -4,7 +4,7 @@ import { info, printJson } from "../../../output/print";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { ORG, PROJECT, PROJECT_STAMP, WORKLOAD } from "../../../inputs/context";
 import { defineInput, type Choice } from "../../../inputs/input";
-import { workloadTarget } from "../../../inputs/targets";
+import { workloadName, workloadTarget } from "../../../inputs/targets";
 import {
   runCommand,
   withWorkloadOptions,
@@ -30,8 +30,8 @@ const IDENTITY = defineInput({
       data: { id: identity.id, name: identity.name },
     })),
   notFound: (named, values) =>
-    `${values.workload} has no identity named ${named}.`,
-  none: (values) => `${values.workload} has no identity.`,
+    `${values.workload.name} has no identity named ${named}.`,
+  none: (values) => `${values.workload.name} has no identity.`,
 });
 
 async function remove(
@@ -44,7 +44,7 @@ async function remove(
   const { name } = identity;
   if (
     !(await inputs.confirm(
-      `Remove the ${name} identity from ${params.workloadSlug}? Its token is removed from the workload on the next deploy.`,
+      `Remove the ${name} identity from ${await workloadName(inputs)}? Its token is removed from the workload on the next deploy.`,
     ))
   ) {
     info("Not removed.");

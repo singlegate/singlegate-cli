@@ -4,9 +4,10 @@ import { readDefaultOrg } from "../config/store";
 import { OWN_CLOUD_NAME, PLATFORM_CLOUD_NAME } from "../constants/inputs";
 import { findProjectLink } from "../context/projectLink";
 import { runEnvironment } from "../environment/runEnvironment";
-import { textChoice } from "./choice";
+import { nameChoice, textChoice } from "./choice";
 import { defineInput, type Choice } from "./input";
 import { projectParams, type ProjectRef } from "./projectParams";
+import { shellQuote } from "./shellQuote";
 
 /** the organization: --org, then the linked directory's, then the default, then the only one */
 export const ORG = defineInput({
@@ -26,30 +27,81 @@ export const ORG = defineInput({
     ),
 });
 
-/** one of the organization's teams, for what is created under a team */
+/** the organization's teams as choices picked by name (unique in the organization), each resolving to its slug */
+export async function teamChoices(
+  api: Api,
+  orgSlug: string,
+): Promise<Choice<string>[]> {
+  return (
+    await listAll(api, "/v1/organizations/{orgSlug}/teams", {
+      params: { path: { orgSlug } },
+    })
+  ).map((team) => ({ value: team.name, label: team.name, data: team.slug }));
+}
+
+/** one of the organization's teams, by name, for what is created under a team; resolves to its slug */
 export const TEAM = defineInput({
   name: "team",
   noun: "team",
   question: "Which team?",
   needs: [ORG],
-  choices: async ({ api, values }) =>
+  byName: true,
+  choices: ({ api, values }) => teamChoices(api, values.org),
+  notFound: (named, values) =>
+    `Organization ${values.org} has no team named "${named}".`,
+});
+
+/** a team as a project's resolver needs it: its slug to narrow the projects, its name for messages */
+export interface TeamRef {
+  slug: string;
+  name: string;
+}
+
+/**
+ * the team --project is looked up in, by name, when two of the organization's teams have a project of that name.
+ * Never asked for: a project name only one team has needs none
+ */
+export const PROJECT_TEAM = defineInput({
+  name: "team",
+  noun: "team",
+  question: "Which team?",
+  needs: [ORG],
+  byName: true,
+  optional: true,
+  choices: async ({ api, values }): Promise<Choice<TeamRef | undefined>[]> =>
     (
       await listAll(api, "/v1/organizations/{orgSlug}/teams", {
         params: { path: { orgSlug: values.org } },
       })
-    ).map((team) => textChoice(team.slug, `${team.name} (${team.slug})`)),
+    ).map((team) => ({
+      value: team.name,
+      label: team.name,
+      data: { slug: team.slug, name: team.name },
+    })),
+  notFound: (named, values) =>
+    `Organization ${values.org} has no team named "${named}".`,
 });
 
+/** the flag that names a project's team, as messages and the printed command write it */
+const PROJECT_TEAM_FLAG = "--team";
+
+/** where a project is looked up, for messages: the organization, or the team --team names in it */
+const projectScope = (values: { org: string; team: TeamRef | undefined }) =>
+  values.team
+    ? `Team ${values.team.name} of organization ${values.org}`
+    : `Organization ${values.org}`;
+
 /**
- * the project, with its team looked up: --project, then the linked directory's. One of the organization's projects
- * is never assumed, even its only one
+ * the project, by name, with its team looked up: --project, then the linked directory's (which records its slug).
+ * A name is unique in its team, so a name two teams share needs --team. One of the organization's projects is never
+ * assumed, even its only one
  */
 export const PROJECT = defineInput({
   name: "project",
   noun: "project",
   question: "Which project?",
-  needs: [ORG],
-  lookUp: true,
+  needs: [ORG, PROJECT_TEAM],
+  byName: true,
   otherWays: "or run `singlegate projects link` in the project's directory",
   stored: () => findProjectLink(runEnvironment())?.link.project,
   choices: async ({ api, values }): Promise<Choice<ProjectRef>[]> =>
@@ -57,14 +109,38 @@ export const PROJECT = defineInput({
       await listAll(api, "/v1/organizations/{orgSlug}/projects", {
         params: { path: { orgSlug: values.org } },
       })
-    ).map((project) => ({
-      value: project.slug,
-      label: `${project.name} (${project.slug}, team ${project.team.name})`,
-      data: { slug: project.slug, teamSlug: project.team.slug },
-    })),
+    )
+      .filter(
+        (project) =>
+          values.team === undefined || project.team.slug === values.team.slug,
+      )
+      .map((project) => ({
+        value: project.name,
+        label: `${project.name} (team ${project.team.name})`,
+        data: {
+          slug: project.slug,
+          name: project.name,
+          teamSlug: project.team.slug,
+          teamName: project.team.name,
+        },
+      })),
+  matchesStored: (choice, stored) => choice.data.slug === stored,
+  ambiguous: (named, found, values) =>
+    `Organization ${values.org} has ${found.length} projects named "${named}", in teams ${found.map((choice) => choice.data.teamName).join(", ")}. Add ${PROJECT_TEAM_FLAG} <team name> to pick one.`,
+  // a name another project of the organization has is printed with its team, so the printed command finds it again
+  printedWith: (chosen, choices, values) => {
+    const shared = choices.some(
+      (other) =>
+        other.data.slug !== chosen.data.slug &&
+        other.value.toLowerCase() === chosen.value.toLowerCase(),
+    );
+    return shared && values.team === undefined
+      ? { flag: PROJECT_TEAM_FLAG, value: shellQuote(chosen.data.teamName) }
+      : undefined;
+  },
   notFound: (named, values) =>
-    `Project ${named} was not found in organization ${values.org}.`,
-  none: (values) => `Organization ${values.org} has no project yet.`,
+    `${projectScope(values)} has no project named "${named}".`,
+  none: (values) => `${projectScope(values)} has no project yet.`,
 });
 
 /** the stamp the linked directory records, when it links this project */
@@ -108,7 +184,7 @@ export const PROJECT_STAMP = defineInput({
       textChoice(stamp.slug, stampLabel(stamp.slug, stamp.platform)),
     ),
   none: (values) =>
-    `Project ${values.project.slug} runs in no stamp yet; name one with --stamp.`,
+    `Project ${values.project.name} runs in no stamp yet; name one with --stamp.`,
 });
 
 /** the stamps the project may use, the organization's own first, each marked with whose cloud it is on */
@@ -141,7 +217,7 @@ async function usableStamps(
 
 /** the error when a project may use no stamp at all */
 const noUsableStamp = (values: { project: ProjectRef }) =>
-  `Project ${values.project.slug} may use no stamp: an organization owner or admin grants its team one (\`singlegate stamps teams\`).`;
+  `Project ${values.project.name} may use no stamp: an organization owner or admin grants its team one (\`singlegate stamps teams\`).`;
 
 /**
  * the stamp something new of the project is created in (a database, a store, a disk): --stamp, then the linked
@@ -173,7 +249,7 @@ export const COPY_SOURCE_STAMP = defineInput({
     (await runningStamps(api, values)).map((stamp) =>
       textChoice(stamp.slug, stampLabel(stamp.slug, stamp.platform)),
     ),
-  none: (values) => `Project ${values.project.slug} runs in no stamp yet.`,
+  none: (values) => `Project ${values.project.name} runs in no stamp yet.`,
 });
 
 /** the stamp `stamps copy` copies into: one the project may use */
@@ -210,16 +286,23 @@ export const ENVIRONMENT = defineInput({
     ),
 });
 
+/** a workload as commands need it: its slug for the API's paths, its name for messages and printed commands */
+export interface WorkloadRef {
+  slug: string;
+  name: string;
+}
+
 /**
- * the workload a command acts on, by slug, in the stamp PROJECT_STAMP picks. A workload belongs to one stamp, and a
- * same-named workload in another stamp is another workload, so its stamp is never guessed from the slug
+ * the workload a command acts on, by name, in the stamp PROJECT_STAMP picks. A name is unique in its stamp, and a
+ * same-named workload in another stamp is another workload, so the stamp is resolved first and never guessed
  */
 export const WORKLOAD = defineInput({
   name: "workload",
   noun: "workload",
   question: "Which workload?",
   needs: [ORG, PROJECT, PROJECT_STAMP],
-  choices: async ({ api, values }) =>
+  byName: true,
+  choices: async ({ api, values }): Promise<Choice<WorkloadRef>[]> =>
     (
       await listAll(
         api,
@@ -231,11 +314,13 @@ export const WORKLOAD = defineInput({
         },
       )
     ).map((workload) =>
-      textChoice(
-        workload.slug,
-        `${workload.name} (${workload.slug}, ${workload.workloadType})`,
-      ),
+      nameChoice(workload.name, workload.workloadType, {
+        slug: workload.slug,
+        name: workload.name,
+      }),
     ),
+  notFound: (named, values) =>
+    `There is no workload named "${named}" in ${values.stamp}.`,
   none: (values) =>
-    `Project ${values.project.slug} has no workload in ${values.stamp} yet.`,
+    `Project ${values.project.name} has no workload in ${values.stamp} yet.`,
 });

@@ -5,7 +5,7 @@ import type { CommandInputs } from "../../inputs/commandInputs";
 import { workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
-  withWorkloadOptions,
+  withStampOptions,
   type CommandOptions,
 } from "../../helpers/common.helpers";
 
@@ -40,9 +40,11 @@ async function listDeployments(
 
 /** adds `deployments` to `workloads`, and returns it */
 export function register(parent: Command): Command {
-  return withWorkloadOptions(
+  return withStampOptions(
     parent
-      .command("deployments")
+      .command("deployments [workload]")
       .description("List a workload's recent deployments"),
-  ).action((_opts, cmd: Command) => runCommand(cmd, {}, listDeployments));
+  ).action((workload: string | undefined, _opts, cmd: Command) =>
+    runCommand(cmd, { workload }, listDeployments),
+  );
 }

@@ -10,6 +10,8 @@ import {
   orgTarget,
   projectTarget,
   stampTarget,
+  projectName,
+  workloadName,
   workloadTarget,
 } from "../inputs/targets";
 import { CliError, EXIT } from "../errors";
@@ -225,7 +227,7 @@ async function projectScope(
 ): Promise<VariableScope> {
   const params = await projectTarget(inputs);
   return {
-    label: `project ${params.projectSlug}`,
+    label: `project ${await projectName(inputs)}`,
     list: async (limit) =>
       expectStatus(
         await api.GET(
@@ -332,9 +334,8 @@ async function workloadScope(
   inputs: CommandInputs,
 ): Promise<VariableScope> {
   const params = await workloadTarget(inputs);
-  const { workloadSlug } = params;
   return {
-    label: `${workloadSlug} in ${params.stampSlug}`,
+    label: `${await workloadName(inputs)} in ${params.stampSlug}`,
     list: async (limit) =>
       expectStatus(
         await api.GET(
@@ -416,7 +417,7 @@ export function withScopeOptions(command: Command): Command {
         "--level <level>",
         `${VARIABLE_LEVELS.join(", ")}: stamp is --stamp's, workload is --workload in that stamp`,
       )
-      .option("--workload <slug>", "the workload, with --level workload"),
+      .option("--workload <name>", "the workload, with --level workload"),
   );
 }
 
@@ -444,7 +445,7 @@ export async function currentVariables(
 /** a variable the level does not set itself, which may come from a broader one */
 export const notSetHere = (names: string[], scope: VariableScope) =>
   new CliError(
-    `${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set on ${scope.label} itself (\`singlegate env list --workload <slug> --stamp <slug>\` shows where each value comes from).`,
+    `${names.join(", ")} ${names.length === 1 ? "is" : "are"} not set on ${scope.label} itself (\`singlegate env list --workload <name> --stamp <slug>\` shows where each value comes from).`,
     EXIT.notFound,
   );
 
@@ -569,7 +570,7 @@ export type VariableSource = ApiResponseBody<
 /** a source as `env list` shows it: its level, and which database or store it is */
 export function sourceText(source: VariableSource): string {
   if (source.resource) {
-    return `${source.level} ${source.resource.slug}`;
+    return `${source.level} ${source.resource.name}`;
   }
   return source.level;
 }

@@ -1,6 +1,8 @@
 import type { Api } from "../api/client";
+import { LISTED_NAMES_LIMIT } from "../constants/inputs";
 import { CliError, EXIT } from "../errors";
 import { flagText } from "./flagText";
+import type { ExtraWord } from "./equivalentCommand";
 import type { AnyInput, Choice, ResolvedValues } from "./input";
 import type { Prompter } from "./prompter";
 
@@ -13,6 +15,8 @@ export interface ResolvedInput {
   /** what the flag or argument takes: one value, or each value of a repeatable flag */
   text: string | string[];
   source: InputSource;
+  /** another flag the printed command needs beside it (see InputSpec.printedWith) */
+  extra?: ExtraWord;
 }
 
 /** one command run's inputs: what was given, whether a person can be asked, and what is resolved so far */
@@ -97,30 +101,90 @@ function givenFor(spec: AnyInput, session: InputSession) {
   return typeof given === "string" ? given : undefined;
 }
 
-/** the choice a given name means, or the spec's not-found error */
+/** whether a value given by name is looked up among the spec's choices */
+const looksUp = (spec: AnyInput): boolean =>
+  spec.lookUp === true || spec.byName === true;
+
+/** the names a not-found error lists: the first few, and how many more there are */
+function listedNames(choices: Choice<unknown>[]): string {
+  const names = [...new Set(choices.map((choice) => choice.value))];
+  const shown = names.slice(0, LISTED_NAMES_LIMIT).join(", ");
+  const more = names.length - LISTED_NAMES_LIMIT;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** the error when a given name is none of the choices; for a spec picked by name, it says so and lists the names */
+function notFound(
+  spec: AnyInput,
+  choices: Choice<unknown>[],
+  named: string,
+  values: Record<string, unknown>,
+): CliError {
+  if (!spec.byName) {
+    return new CliError(
+      spec.notFound?.(named, values) ?? `There is no ${spec.noun} ${named}.`,
+      EXIT.notFound,
+    );
+  }
+  const base =
+    spec.notFound?.(named, values) ??
+    `There is no ${spec.noun} named "${named}".`;
+  const existing =
+    choices.length > 0 ? `: ${listedNames(choices)}` : "; there is none yet";
+  return new CliError(
+    `${base} A ${spec.noun} is picked by its name, in any case, not by its slug${existing}.`,
+    EXIT.notFound,
+  );
+}
+
+/**
+ * the choice a given name means, or the spec's not-found error. A spec picked by name matches whatever the case, and
+ * refuses a name two choices share rather than take the first
+ */
 function lookUp(
   spec: AnyInput,
   choices: Choice<unknown>[],
   named: string,
   values: Record<string, unknown>,
+  stored = false,
 ): Choice<unknown> {
-  const matches =
-    spec.matches ?? ((choice: Choice<unknown>) => choice.value === named);
-  const found = choices.find((choice) => matches(choice, named));
-  if (!found) {
+  const sameName = (choice: Choice<unknown>) =>
+    choice.value.toLowerCase() === named.toLowerCase();
+  const sameValue = (choice: Choice<unknown>) => choice.value === named;
+  const typed = spec.matches ?? (spec.byName ? sameName : sameValue);
+  const matches = stored && spec.matchesStored ? spec.matchesStored : typed;
+  const found = choices.filter((choice) => matches(choice, named));
+  if (found.length === 0) throw notFound(spec, choices, named, values);
+  if (spec.byName && found.length > 1) {
     throw new CliError(
-      spec.notFound?.(named, values) ?? `There is no ${spec.noun} ${named}.`,
-      EXIT.notFound,
+      spec.ambiguous?.(named, found, values) ??
+        `More than one ${spec.noun} is named "${named}" (${found.map((choice) => choice.label).join("; ")}), so the name picks none. Rename one first.`,
+      EXIT.usage,
     );
   }
-  return found;
+  return found[0];
 }
 
-/** resolves one spec whose needs are resolved: given, stored, the only option, or asked */
+/** what resolving one spec gives: its value, and what the printed command needs for it */
+type Resolution = Omit<ResolvedInput, "spec"> & { value: unknown };
+
+/** one of a spec's choices as its resolution: its data, its value as typed, and the flag it is printed with */
+function chosen(
+  spec: AnyInput,
+  choice: Choice<unknown>,
+  choices: Choice<unknown>[],
+  values: Record<string, unknown>,
+  source: InputSource,
+): Resolution {
+  const extra = spec.printedWith?.(choice, choices, values);
+  return { value: choice.data, text: choice.value, source, extra };
+}
+
+/** resolves one spec whose needs are resolved: given, stored, the only option, or asked; nothing for an optional one left out */
 async function resolveOne(
   spec: AnyInput,
   session: InputSession,
-): Promise<{ value: unknown; text: string | string[]; source: InputSource }> {
+): Promise<Resolution | undefined> {
   const values = Object.fromEntries(session.values);
   // the API is read only when a resolver uses it, so an input that needs none needs no sign-in
   const context = {
@@ -131,17 +195,28 @@ async function resolveOne(
   };
   const given = givenFor(spec, session);
   if (Array.isArray(given)) {
-    return { value: given, text: given, source: "given" };
+    if (!spec.choices || !looksUp(spec)) {
+      return { value: given, text: given, source: "given" };
+    }
+    const choices = await spec.choices(context);
+    const found = given.map((named) => lookUp(spec, choices, named, values));
+    return {
+      value: found.map((choice) => choice.data),
+      text: found.map((choice) => choice.value),
+      source: "given",
+    };
   }
   const named = given ?? (await spec.stored?.(context));
   if (named !== undefined) {
     const source = given === undefined ? "stored" : "given";
-    if (!spec.lookUp || !spec.choices) {
+    if (!spec.choices || !looksUp(spec)) {
       return { value: named, text: named, source };
     }
-    const found = lookUp(spec, await spec.choices(context), named, values);
-    return { value: found.data, text: found.value, source };
+    const choices = await spec.choices(context);
+    const found = lookUp(spec, choices, named, values, given === undefined);
+    return chosen(spec, found, choices, values, source);
   }
+  if (spec.optional) return undefined;
 
   if (!spec.choices) {
     if (!session.interactive) throw missing(spec, session);
@@ -164,15 +239,23 @@ async function resolveOne(
   if (spec.many) {
     if (!session.interactive) throw missing(spec, session, usable);
     const picked = await session.prompter.selectMany(spec.question, choices);
-    return { value: picked, text: picked, source: "asked" };
+    const found = picked.map((named) => lookUp(spec, usable, named, values));
+    return {
+      value: found.map((choice) => choice.data),
+      text: found.map((choice) => choice.value),
+      source: "asked",
+    };
   }
   if (usable.length === 1 && spec.takeOnly) {
-    return { value: usable[0].data, text: usable[0].value, source: "only" };
+    return chosen(spec, usable[0], choices, values, "only");
   }
   if (!session.interactive) throw missing(spec, session, usable);
+  // the choice itself is answered, so of two with one name the one picked is taken
   const picked = await session.prompter.select(spec.question, choices);
-  const choice = lookUp(spec, usable, picked, values);
-  return { value: choice.data, text: choice.value, source: "asked" };
+  if (!usable.includes(picked)) {
+    throw notFound(spec, usable, picked.value, values);
+  }
+  return chosen(spec, picked, choices, values, "asked");
 }
 
 /**
@@ -186,9 +269,13 @@ export async function resolveInputs<const Specs extends readonly AnyInput[]>(
 ): Promise<ResolvedValues<Specs>> {
   for (const spec of inDependencyOrder(specs)) {
     if (session.values.has(spec.name)) continue;
-    const { value, text, source } = await resolveOne(spec, session);
-    session.values.set(spec.name, value);
-    session.resolved.push({ spec, text, source });
+    const resolved = await resolveOne(spec, session);
+    session.values.set(spec.name, resolved?.value);
+    // an optional input left out is typed as nothing, so the printed command has no word for it
+    if (resolved) {
+      const { text, source, extra } = resolved;
+      session.resolved.push({ spec, text, source, extra });
+    }
   }
   return Object.fromEntries(session.values) as ResolvedValues<Specs>;
 }

@@ -5,7 +5,7 @@ import type { CommandInputs } from "../../inputs/commandInputs";
 import { workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
-  withWorkloadOptions,
+  withStampOptions,
   type CommandOptions,
 } from "../../helpers/common.helpers";
 import {
@@ -44,11 +44,13 @@ async function listBuilds(
 
 /** adds `builds` to `workloads`, and returns it */
 export function register(parent: Command): Command {
-  return withWorkloadOptions(
+  return withStampOptions(
     parent
-      .command("builds")
+      .command("builds [workload]")
       .description(
         "List a workload's builds, and why one was not deployed by itself (a protected environment, auto deploy off)",
       ),
-  ).action((_opts, cmd: Command) => runCommand(cmd, {}, listBuilds));
+  ).action((workload: string | undefined, _opts, cmd: Command) =>
+    runCommand(cmd, { workload }, listBuilds),
+  );
 }

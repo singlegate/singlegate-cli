@@ -19,7 +19,7 @@ async function databaseInfo(
   opts: CommandOptions,
 ): Promise<void> {
   const { api } = inputs;
-  const { database: slug } = await inputs.resolve(DATABASE);
+  const { slug } = (await inputs.resolve(DATABASE)).database;
   const params = { ...(await stampTarget(inputs)), databaseSlug: slug };
   const database = expectStatus(
     await api.GET(

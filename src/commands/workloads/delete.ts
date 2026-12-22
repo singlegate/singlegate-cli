@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import { CliError, EXIT } from "../../errors";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import { info, printJson } from "../../output/print";
 import {
   runCommand,
@@ -20,10 +20,10 @@ async function deleteWorkload(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   if (
     !(await inputs.confirm(
-      `Delete ${slug} from ${params.stampSlug}? What it runs, its domains, identities and images are deleted.`,
+      `Delete ${name} from ${params.stampSlug}? What it runs, its domains, identities and images are deleted.`,
     ))
   ) {
     info("Not deleted.");
@@ -34,7 +34,7 @@ async function deleteWorkload(
     { params: { path: params } },
   );
   if (result.response.status === 204) {
-    info(`There is no ${slug} in ${params.stampSlug}; nothing to delete.`);
+    info(`There is no ${name} in ${params.stampSlug}; nothing to delete.`);
     return;
   }
   const deployment = expectStatus(result, 202);
@@ -49,7 +49,7 @@ async function deleteWorkload(
     return;
   }
   info(
-    `Deleting ${slug} from ${params.stampSlug} (deployment ${deployment.id}): what it runs, its domains, identities and images go.`,
+    `Deleting ${name} from ${params.stampSlug} (deployment ${deployment.id}): what it runs, its domains, identities and images go.`,
   );
 }
 

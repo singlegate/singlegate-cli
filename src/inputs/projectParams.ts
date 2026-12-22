@@ -1,7 +1,9 @@
-/** a project as commands address it: its slug, and the team its routes are under */
+/** a project as commands address it: its slug and the team its routes are under, and their names for messages */
 export interface ProjectRef {
   slug: string;
+  name: string;
   teamSlug: string;
+  teamName: string;
 }
 
 /** a project's path parameters */

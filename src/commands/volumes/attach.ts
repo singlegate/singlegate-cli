@@ -3,8 +3,8 @@ import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { defineInput } from "../../inputs/input";
-import { VOLUME_REF } from "../../inputs/resources";
-import { workloadTarget } from "../../inputs/targets";
+import { VOLUME } from "../../inputs/resources";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
   withStampOptions,
@@ -31,7 +31,7 @@ async function attachVolume(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const { volume, mountPath } = await inputs.resolve(VOLUME_REF, MOUNT_PATH);
+  const { volume, mountPath } = await inputs.resolve(VOLUME, MOUNT_PATH);
   const body = apiBody<"createVolumeAttachment">({
     volumeId: volume.id,
     mountPath,
@@ -50,7 +50,7 @@ async function attachVolume(
       attachment,
       key,
       opts,
-      `Attached ${volume.name} to ${params.workloadSlug} at ${mountPath}; it mounts on the workload's next deploy.`,
+      `Attached ${volume.name} to ${await workloadName(inputs)} at ${mountPath}; it mounts on the workload's next deploy.`,
     );
   });
 }
@@ -62,7 +62,7 @@ export function register(parent: Command): Command {
       parent
         .command("attach [volume]")
         .description("Mount a volume into a workload's replicas")
-        .option("--workload <slug>", "the workload")
+        .option("--workload <name>", "the workload")
         .option("--mount-path <path>", "where it mounts, e.g. /data"),
     ),
   ).action((volume: string | undefined, _opts, cmd: Command) =>

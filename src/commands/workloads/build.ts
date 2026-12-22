@@ -1,9 +1,10 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../inputs/shellQuote";
 import { expectStatus } from "../../api/client";
 import { CliError, EXIT } from "../../errors";
 import { info } from "../../output/print";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
   withStampOptions,
@@ -24,7 +25,7 @@ interface BuildOptions extends WriteOptions {
 async function build(inputs: CommandInputs, opts: BuildOptions): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   // a followed build stays open, so the command that needs no question is printed now
   inputs.printCommand();
 
@@ -57,7 +58,7 @@ async function build(inputs: CommandInputs, opts: BuildOptions): Promise<void> {
             },
           ),
         opts,
-        `singlegate workloads build ${slug} --follow` /* the build list shows it in the dashboard */,
+        `singlegate workloads builds ${shellQuote(name)}`,
       );
       const finished = (await listWorkloadBuilds(api, params)).find(
         (candidate) => candidate.id === created.id,
@@ -92,7 +93,7 @@ export function register(parent: Command): Command {
           "after",
           "\nIn a protected environment, or with auto deploy off, the build is made and not released:\n" +
             "`singlegate workloads deploy` releases it. The build sees the variables available to builds at every level\n" +
-            "(`singlegate env list --workload <slug>`).",
+            "(`singlegate env list --workload <name>`).",
         ),
     ),
   ).action((workload: string | undefined, _opts, cmd: Command) =>

@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
   withStampOptions,
@@ -19,7 +19,7 @@ async function restart(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
 
   await withIdempotencyKey(opts, async (key) => {
     const restarted = expectStatus(
@@ -35,7 +35,7 @@ async function restart(
       restarted,
       key,
       opts,
-      `Restarting ${slug}: its replicas are replaced one at a time and read the current variables.`,
+      `Restarting ${name}: its replicas are replaced one at a time and read the current variables.`,
     );
   });
 }

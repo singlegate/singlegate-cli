@@ -20,7 +20,7 @@ async function kvStoreInfo(
   opts: CommandOptions,
 ): Promise<void> {
   const { api } = inputs;
-  const { store: slug } = await inputs.resolve(KV_STORE);
+  const { slug } = (await inputs.resolve(KV_STORE)).store;
   const params = { ...(await stampTarget(inputs)), kvStoreSlug: slug };
   const store = expectStatus(
     await api.GET(

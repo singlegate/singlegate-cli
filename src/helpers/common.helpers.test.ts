@@ -228,7 +228,7 @@ describe("connectionVariablesErrorRows", () => {
 describe("variableConsumersText", () => {
   it("names the stamp's workloads that receive the variables", () => {
     assert.equal(
-      variableConsumersText([{ slug: "web" }, { slug: "jobs" }]),
+      variableConsumersText([{ name: "web" }, { name: "jobs" }]),
       "web, jobs",
     );
   });

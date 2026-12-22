@@ -21,7 +21,7 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "test": "rm -rf build-test && tsc -p tsconfig.json && node --test \"build-test/**/*.test.js\"",
     "generate:api": "node scripts/generateApi.mjs",
-    "singlegate": "node dist/singlegate.js"
+    "singlegate": "tsx src/index.ts"
   },
   "dependencies": {
     "@inquirer/prompts": "7.3.2",
@@ -38,6 +38,7 @@
     "openapi-typescript": "^7.13.0",
     "openapi-typescript-helpers": "^0.1.0",
     "prettier": "^3.9.6",
+    "tsx": "^4.22.4",
     "typescript": "~6.0.3"
   },
   "repository": {
