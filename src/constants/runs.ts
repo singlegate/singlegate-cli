@@ -29,3 +29,12 @@ export const RUN_REASON_HELP =
 /** The help of `workloads run`'s --timeout option. The default and the most are the API's, which names them when it refuses one. */
 export const RUN_TIMEOUT_HELP =
   "the command's time limit, e.g. 90m, 2h or a number of seconds; at the limit it is stopped and the run fails (default: the API's)";
+
+/** the shape of a run's id (a UUID), by which a lone argument of `workloads runs info`, `logs` or `cancel` is told from a workload's name */
+export const RUN_ID_SHAPE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** what the help of `workloads runs info`, `logs` and `cancel` says of their arguments */
+export const RUN_ARGUMENTS_HELP =
+  "\nGive the workload's name, then the run's id. A run's id alone is the run, and its workload is\n" +
+  "asked for (an error without a terminal). A workload's name alone asks which of its runs.";

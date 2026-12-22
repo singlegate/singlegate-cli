@@ -1,9 +1,9 @@
 import type { Command } from "commander";
+import { RUN_ARGUMENTS_HELP } from "../../../constants/runs";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { workloadName } from "../../../inputs/targets";
 import { info } from "../../../output/print";
 import {
-  runCommand,
   withStampOptions,
   type CommandOptions,
 } from "../../../helpers/common.helpers";
@@ -11,6 +11,7 @@ import {
   printRunLog,
   runLogsCommand,
   workloadRunTarget,
+  runOnWorkloadRun,
 } from "../../../helpers/workloads.runs.helpers";
 
 interface RunLogsOptions extends CommandOptions {
@@ -47,7 +48,8 @@ export function register(parent: Command): Command {
       .command("logs [workload] [run]")
       .description(
         "Print what a one-off run's command printed, by the run's id (needs the logs permission)",
-      ),
+      )
+      .addHelpText("after", RUN_ARGUMENTS_HELP),
   )
     .option("-f, --follow", "keep printing new output until the run ends")
     .action(
@@ -56,6 +58,6 @@ export function register(parent: Command): Command {
         run: string | undefined,
         _opts,
         cmd: Command,
-      ) => runCommand(cmd, { workload, run }, runLogs),
+      ) => runOnWorkloadRun(cmd, workload, run, runLogs),
     );
 }

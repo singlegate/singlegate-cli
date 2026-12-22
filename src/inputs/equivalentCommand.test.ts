@@ -101,6 +101,23 @@ describe("equivalentCommand", () => {
     );
   });
 
+  it("writes an argument typed after one that was left out after the settled arguments", () => {
+    assert.equal(
+      equivalentCommand(
+        ["workloads", "runs", "logs", "--follow"],
+        [
+          resolved("workload", "web", "asked"),
+          resolved("stamp", "production.us", "only"),
+          resolved("run", "0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47", "given"),
+        ],
+        new Set(["workload", "run"]),
+        [],
+        ["0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47"],
+      ),
+      "singlegate workloads runs logs --follow web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47 --stamp production.us",
+    );
+  });
+
   it("never prints a secret: a placeholder stands for it", () => {
     const command = equivalentCommand(
       ["auth", "login"],

@@ -1,8 +1,8 @@
 import type { Command } from "commander";
+import { RUN_ARGUMENTS_HELP } from "../../../constants/runs";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { printJson } from "../../../output/print";
 import {
-  runCommand,
   withStampOptions,
   type CommandOptions,
 } from "../../../helpers/common.helpers";
@@ -10,6 +10,7 @@ import {
   readWorkloadRun,
   runInfoRows,
   workloadRunTarget,
+  runOnWorkloadRun,
 } from "../../../helpers/workloads.runs.helpers";
 
 /** one run: its command, status, exit code and times */
@@ -35,13 +36,14 @@ export function register(parent: Command): Command {
       .command("info [workload] [run]")
       .description(
         "Show one of a workload's one-off runs, by its id: its command, status, exit code and times",
-      ),
+      )
+      .addHelpText("after", RUN_ARGUMENTS_HELP),
   ).action(
     (
       workload: string | undefined,
       run: string | undefined,
       _opts,
       cmd: Command,
-    ) => runCommand(cmd, { workload, run }, runInfo),
+    ) => runOnWorkloadRun(cmd, workload, run, runInfo),
   );
 }

@@ -1,10 +1,10 @@
 import type { Command } from "commander";
 import { expectStatus } from "../../../api/client";
+import { RUN_ARGUMENTS_HELP } from "../../../constants/runs";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { workloadName } from "../../../inputs/targets";
 import {
   printWriteResult,
-  runCommand,
   sendWrite,
   withIdempotencyKey,
   withKeyOption,
@@ -14,6 +14,7 @@ import {
 import {
   runCancelLine,
   workloadRunTarget,
+  runOnWorkloadRun,
 } from "../../../helpers/workloads.runs.helpers";
 
 /** asks a run to stop: its command receives SIGTERM, then is killed, and the run ends canceled */
@@ -47,7 +48,8 @@ export function register(parent: Command): Command {
         .command("cancel [workload] [run]")
         .description(
           "Stop a one-off run that has not ended, by its id (needs deploy access)",
-        ),
+        )
+        .addHelpText("after", RUN_ARGUMENTS_HELP),
     ),
   ).action(
     (
@@ -55,6 +57,6 @@ export function register(parent: Command): Command {
       run: string | undefined,
       _opts,
       cmd: Command,
-    ) => runCommand(cmd, { workload, run }, cancelRun),
+    ) => runOnWorkloadRun(cmd, workload, run, cancelRun),
   );
 }

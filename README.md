@@ -171,9 +171,12 @@ singlegate workloads runs cancel web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47
 ```
 
 `workloads run` prints the command's output as it is written and exits with the command's exit code; a run that
-failed without one (it passed its time limit, or could not start) or was canceled exits with `1`. Ctrl-C stops
-following and leaves the run going (exit code `130`), and `--detach` returns as soon as it is started: both print the
-`runs logs` and `runs cancel` commands for it.
+failed without one (it passed its time limit, or could not start) or was canceled exits with `1`. `--detach` returns
+as soon as the run is started, with exit code `0`, so `run --detach -- … && next` goes on. Ctrl-C stops following and
+leaves the run going, with exit code `130`. Both print the `runs logs` and `runs cancel` commands for it.
+
+`runs info`, `runs logs` and `runs cancel` take the workload's name, then the run's id. A run's id alone is the run,
+and its workload is asked for; a workload's name alone asks which of its runs.
 
 - It runs with `/bin/sh -c` in the image of the workload's active release, with the workload's variables,
   connections and size, in a replica of its own that serves no traffic. It mounts none of the workload's volumes. A

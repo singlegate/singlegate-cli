@@ -1,3 +1,4 @@
+import type { Command } from "commander";
 import { expectStatus, type Api } from "../api/client";
 import type { ApiResponseBody } from "../api/types";
 import { END_OF_OPTIONS } from "../constants/inputs";
@@ -6,6 +7,7 @@ import {
   RUN_COMMAND_SHOWN_LENGTH,
   RUN_END_POLL_ATTEMPTS,
   RUN_END_POLL_MS,
+  RUN_ID_SHAPE,
   RUN_IN_PROGRESS_STATUSES,
   RUNS_LISTED,
 } from "../constants/runs";
@@ -16,9 +18,13 @@ import { ORG, PROJECT, PROJECT_STAMP, WORKLOAD } from "../inputs/context";
 import { defineInput } from "../inputs/input";
 import { projectParams } from "../inputs/projectParams";
 import { shellQuote } from "../inputs/shellQuote";
-import { workloadTarget, type WorkloadTarget } from "../inputs/targets";
+import {
+  workloadName,
+  workloadTarget,
+  type WorkloadTarget,
+} from "../inputs/targets";
 import type { Row } from "../output/print";
-import type { CommandOptions } from "./common.helpers";
+import { runCommand, type CommandOptions } from "./common.helpers";
 import { follow } from "./workloads.helpers";
 
 /** a one-off run of a workload, as the API returns it */
@@ -239,6 +245,65 @@ export const WORKLOAD_RUN = defineInput({
     ),
   none: (values) => `${values.workload.name} has no one-off runs yet.`,
 });
+
+/**
+ * the arguments of `workloads runs info`, `logs` and `cancel` as typed: the workload's name then the run's id, or
+ * either alone. A lone argument shaped like a run's id is the run, and the workload is then resolved as when none is
+ * named; any other lone argument is the workload, and the run is asked for
+ */
+export function runOperands(
+  first: string | undefined,
+  second: string | undefined,
+): {
+  workload: string | undefined;
+  run: string | undefined;
+  runAlone: boolean;
+} {
+  if (first !== undefined && second === undefined && RUN_ID_SHAPE.test(first)) {
+    return { workload: undefined, run: first, runAlone: true };
+  }
+  return { workload: first, run: second, runAlone: false };
+}
+
+/**
+ * refuses a lone argument that was taken as a run's id when it is also the name of the workload that was picked: a
+ * workload may be named anything, an id included, so the command asks for both rather than guess which was meant
+ */
+export function refuseRunIdNamingWorkload(
+  run: string,
+  pickedWorkloadName: string,
+): void {
+  if (pickedWorkloadName.toLowerCase() !== run.toLowerCase()) return;
+  throw new CliError(
+    `${run} is the shape of a run's id and also the name of the workload you picked, so it is taken as neither. Give both: the workload's name, then the run's id.`,
+    EXIT.usage,
+  );
+}
+
+/**
+ * runs the action of `workloads runs info`, `logs` or `cancel` with its arguments read by runOperands, and a lone
+ * run's id checked against the workload that is picked (refuseRunIdNamingWorkload)
+ */
+export function runOnWorkloadRun<Options extends CommandOptions>(
+  command: Command,
+  first: string | undefined,
+  second: string | undefined,
+  action: (inputs: CommandInputs, opts: Options) => Promise<void>,
+): Promise<void> {
+  const { workload, run, runAlone } = runOperands(first, second);
+  if (!runAlone || run === undefined) {
+    return runCommand(command, { workload, run }, action);
+  }
+  return runCommand<Options>(
+    command,
+    { workload, run },
+    async (inputs, opts) => {
+      refuseRunIdNamingWorkload(run, await workloadName(inputs));
+      await action(inputs, opts);
+    },
+    [run],
+  );
+}
 
 /** the run a command acts on: its workload, then the run */
 export async function workloadRunTarget(

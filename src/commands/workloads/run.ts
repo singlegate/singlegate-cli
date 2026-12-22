@@ -34,7 +34,8 @@ interface RunOptions extends WriteOptions {
 
 /**
  * runs a command once in the workload's deployed image, prints its output as it is written, and exits with the
- * command's exit code. Ctrl-C, like --detach, leaves the run going and says how to read and stop it
+ * command's exit code. --detach returns once the run is started, a success (exit code 0); Ctrl-C stops following,
+ * an interruption (INTERRUPTED_EXIT). Both leave the run going and say how to read and stop it
  */
 async function run(
   inputs: CommandInputs,
@@ -130,7 +131,7 @@ export function register(parent: Command): Command {
     .option("--reason <text>", RUN_REASON_HELP)
     .option(
       "--detach",
-      "start the run and return, without following its output",
+      "start the run and return, without following its output (exit code 0 once it is started)",
     )
     .addHelpText(
       "after",
@@ -140,7 +141,8 @@ export function register(parent: Command): Command {
         "  singlegate workloads run web -- node scripts/backfill.js --since 2026-01-01\n" +
         "  singlegate workloads run web -- 'node scripts/a.js && node scripts/b.js'\n" +
         "It exits with the command's exit code, and with 1 when the run failed without one or was canceled.\n" +
-        "Ctrl-C stops following and leaves the run going (exit code 130). A run is never retried, so write\n" +
+        "Ctrl-C stops following and leaves the run going (exit code 130); --detach starts it and returns\n" +
+        "(exit code 0), so `run --detach -- … && next` goes on. A run is never retried, so write\n" +
         "commands that are safe to run twice. The command is kept and shown to everyone who may view the\n" +
         "workload: keep secrets in its variables (`singlegate env set NAME --secret`), not in the command.\n" +
         "`singlegate workloads runs` lists a workload's runs.",

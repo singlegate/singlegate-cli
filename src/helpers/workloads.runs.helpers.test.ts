@@ -15,6 +15,8 @@ import {
   runGoesOnLines,
   runInfoRows,
   runInProgress,
+  refuseRunIdNamingWorkload,
+  runOperands,
   runOutcome,
   runRow,
   shownCommand,
@@ -145,6 +147,75 @@ describe("runCommandLine", () => {
         ),
       (error: unknown) =>
         usageError(error) && /web api/.test((error as Error).message),
+    );
+  });
+});
+
+describe("runOperands", () => {
+  it("takes the workload's name, then the run's id", () => {
+    assert.deepEqual(runOperands("web", RUN_ID), {
+      workload: "web",
+      run: RUN_ID,
+      runAlone: false,
+    });
+  });
+
+  it("takes two arguments in that order whatever their shape, so a workload named like an id can be given", () => {
+    const named = "0193b7a2-0000-7000-8000-00000000abcd";
+    assert.deepEqual(runOperands(named, RUN_ID), {
+      workload: named,
+      run: RUN_ID,
+      runAlone: false,
+    });
+    // the id first is the workload's name, as typed: the API answers for a run it does not know
+    assert.deepEqual(runOperands(RUN_ID, "web"), {
+      workload: RUN_ID,
+      run: "web",
+      runAlone: false,
+    });
+  });
+
+  it("takes a lone id as the run, in any case, leaving the workload to be resolved", () => {
+    for (const id of [RUN_ID, RUN_ID.toUpperCase()]) {
+      assert.deepEqual(runOperands(id, undefined), {
+        workload: undefined,
+        run: id,
+        runAlone: true,
+      });
+    }
+  });
+
+  it("takes any other lone argument as the workload, leaving the run to be asked", () => {
+    for (const name of ["web", "0193b7a2", `${RUN_ID}-copy`, "Order sync"]) {
+      assert.deepEqual(runOperands(name, undefined), {
+        workload: name,
+        run: undefined,
+        runAlone: false,
+      });
+    }
+  });
+
+  it("leaves both to be resolved when nothing is typed", () => {
+    assert.deepEqual(runOperands(undefined, undefined), {
+      workload: undefined,
+      run: undefined,
+      runAlone: false,
+    });
+  });
+});
+
+describe("refuseRunIdNamingWorkload", () => {
+  it("lets a lone id through when the workload picked has another name", () => {
+    refuseRunIdNamingWorkload(RUN_ID, "web");
+  });
+
+  it("refuses to guess when the workload picked is named that id, in any case, and asks for both", () => {
+    assert.throws(
+      () => refuseRunIdNamingWorkload(RUN_ID, RUN_ID.toUpperCase()),
+      (error: unknown) =>
+        error instanceof CliError &&
+        error.exitCode === EXIT.usage &&
+        /taken as neither. Give both/.test(error.message),
     );
   });
 });
