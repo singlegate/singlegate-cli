@@ -1,0 +1,53 @@
+import { CLI_COMMAND_NAME, SECRET_PLACEHOLDER } from "../constants/inputs";
+import { flagText } from "./flagText";
+import type { ResolvedInput } from "./resolveInputs";
+import { shellQuote } from "./shellQuote";
+
+/** something the run settled that is not a declared input: a confirmation (--yes), or a secret's source */
+export interface ExtraWord {
+  /** the flag, e.g. --yes */
+  flag: string;
+  /** its value as printed, when it takes one; a placeholder for a secret, never its value */
+  value?: string;
+}
+
+/** what is typed for one resolved input: its value for an argument, its flag and value for an option */
+function wordsFor(
+  input: ResolvedInput,
+  positionals: ReadonlySet<string>,
+): { positional: boolean; words: string[] } {
+  const attribute = input.spec.flag ?? input.spec.name;
+  const positional = positionals.has(attribute);
+  const values = Array.isArray(input.text) ? input.text : [input.text];
+  const printed = values.map((value) =>
+    input.spec.secret ? SECRET_PLACEHOLDER : shellQuote(value),
+  );
+  if (positional) return { positional, words: printed };
+  const flag = flagText(attribute, false);
+  return { positional, words: printed.flatMap((value) => [flag, value]) };
+}
+
+/**
+ * the command that does what an interactive run did, with no question: what the person typed, then every input the
+ * run resolved for them (answers, the linked directory's and default values, only options), arguments before
+ * options. A secret's value is never printed: a placeholder stands for it
+ */
+export function equivalentCommand(
+  typed: readonly string[],
+  resolved: readonly ResolvedInput[],
+  positionals: ReadonlySet<string>,
+  extras: readonly ExtraWord[] = [],
+): string {
+  const settled = resolved
+    .filter((input) => input.source !== "given")
+    .map((input) => wordsFor(input, positionals));
+  return [
+    CLI_COMMAND_NAME,
+    ...typed.map(shellQuote),
+    ...settled.filter((input) => input.positional).flatMap((i) => i.words),
+    ...settled.filter((input) => !input.positional).flatMap((i) => i.words),
+    ...extras.flatMap((extra) =>
+      extra.value === undefined ? [extra.flag] : [extra.flag, extra.value],
+    ),
+  ].join(" ");
+}

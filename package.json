@@ -1,0 +1,57 @@
+{
+  "name": "@singlegate/cli",
+  "version": "0.1.0",
+  "description": "The Singlegate command-line tool: sign in, manage projects, and reach private databases",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "singlegate": "dist/singlegate.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "rm -rf build-test && tsc -p tsconfig.json && node --test \"build-test/**/*.test.js\"",
+    "generate:api": "node scripts/generateApi.mjs",
+    "singlegate": "node dist/singlegate.js"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "7.3.2",
+    "commander": "^15.0.0",
+    "openapi-fetch": "^0.17.0",
+    "ws": "^8.22.2"
+  },
+  "optionalDependencies": {
+    "bufferutil": "^4.0.9"
+  },
+  "devDependencies": {
+    "@types/node": "^26.3.0",
+    "@types/ws": "^8.18.2",
+    "openapi-typescript": "^7.13.0",
+    "openapi-typescript-helpers": "^0.1.0",
+    "prettier": "^3.9.6",
+    "typescript": "~6.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/singlegate/singlegate-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/singlegate/singlegate-cli/issues"
+  },
+  "homepage": "https://github.com/singlegate/singlegate-cli#readme",
+  "packageManager": "yarn@4.18.0",
+  "dependenciesMeta": {
+    "bufferutil": {
+      "built": false
+    }
+  }
+}

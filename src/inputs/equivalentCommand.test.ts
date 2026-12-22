@@ -1,0 +1,79 @@
+import { strict as assert } from "node:assert";
+import { describe, it } from "node:test";
+import { equivalentCommand } from "./equivalentCommand";
+import { defineInput } from "./input";
+import type { InputSource, ResolvedInput } from "./resolveInputs";
+
+/** a resolved input of the given attribute */
+function resolved(
+  attribute: string,
+  text: string | string[],
+  source: InputSource,
+  secret = false,
+): ResolvedInput {
+  const spec = defineInput({
+    name: attribute,
+    noun: attribute,
+    question: `Which ${attribute}?`,
+    needs: [],
+    secret,
+  });
+  return { spec, text, source };
+}
+
+describe("equivalentCommand", () => {
+  it("adds every input the run settled to what was typed, arguments before options", () => {
+    assert.equal(
+      equivalentCommand(
+        ["workloads", "logs", "--project", "shop", "--follow"],
+        [
+          resolved("org", "acme", "stored"),
+          resolved("project", "shop", "given"),
+          resolved("workload", "web", "asked"),
+          resolved("stamp", "production.us", "only"),
+        ],
+        new Set(["workload"]),
+      ),
+      "singlegate workloads logs --project shop --follow web --org acme --stamp production.us",
+    );
+  });
+
+  it("repeats a repeatable flag per value and types attributes in kebab case", () => {
+    assert.equal(
+      equivalentCommand(
+        ["stamps", "teams"],
+        [
+          resolved("team", ["core", "web"], "asked"),
+          resolved("mountPath", "/data", "asked"),
+        ],
+        new Set(),
+      ),
+      "singlegate stamps teams --team core --team web --mount-path /data",
+    );
+  });
+
+  it("quotes what a shell would split or expand, in typed words and answers alike", () => {
+    assert.equal(
+      equivalentCommand(
+        ["projects", "create", "--description", "it's $HOME"],
+        [resolved("name", "My shop", "asked")],
+        new Set(),
+      ),
+      "singlegate projects create --description 'it'\\''s $HOME' --name 'My shop'",
+    );
+  });
+
+  it("never prints a secret: a placeholder stands for it", () => {
+    const command = equivalentCommand(
+      ["auth", "login"],
+      [resolved("token", "sg_live_do-not-print", "asked", true)],
+      new Set(),
+      [{ flag: "--yes" }, { flag: "--from-file", value: "<file>" }],
+    );
+    assert.equal(
+      command,
+      "singlegate auth login --token <secret> --yes --from-file <file>",
+    );
+    assert.ok(!command.includes("do-not-print"));
+  });
+});
