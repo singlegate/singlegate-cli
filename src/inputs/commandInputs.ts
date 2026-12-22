@@ -14,8 +14,13 @@ export interface CommandLine {
   opts: Record<string, unknown>;
   /** the command's arguments by name: one value, or a list's values; undefined or empty for one left out */
   positionals: Record<string, string | string[] | undefined>;
-  /** the words typed after the program's name */
+  /** the words typed after the program's name, without `lateOperands` */
   typed: readonly string[];
+  /**
+   * arguments that were typed but follow an argument left out (a run's id typed without its workload): the printed
+   * command writes them after the arguments the run settled
+   */
+  lateOperands?: readonly string[];
   /** whether questions may be asked: a terminal on both ends and no --no-input */
   interactive: boolean;
   prompter: Prompter;
@@ -136,7 +141,7 @@ export class CommandInputs {
       return;
     }
     info(
-      `Without questions: ${equivalentCommand(this.line.typed, this.session.resolved, this.session.positionals, this.extras)}`,
+      `Without questions: ${equivalentCommand(this.line.typed, this.session.resolved, this.session.positionals, this.extras, this.line.lateOperands)}`,
     );
   }
 }

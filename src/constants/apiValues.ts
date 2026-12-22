@@ -20,6 +20,7 @@ import {
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugIdentitiesGetResponses200ContentApplicationJsonProviderValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugPatchRequestBodyContentApplicationJsonBuildSizeValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugReplicasGetResponses200ContentApplicationJsonReplicasContainersStatusValues,
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdGetResponses200ContentApplicationJsonStatusValues,
 } from "../api/schema.gen";
 
 /** the kinds of workload */
@@ -121,3 +122,9 @@ export const VOLUME_BACKUP_RETENTION_DAYS =
 /** one of VOLUME_BACKUP_RETENTION_DAYS */
 export type VolumeBackupRetentionDays =
   (typeof VOLUME_BACKUP_RETENTION_DAYS)[number];
+
+/** what a one-off run of a workload is doing, or how it ended */
+export const WORKLOAD_RUN_STATUSES =
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdGetResponses200ContentApplicationJsonStatusValues;
+/** one of WORKLOAD_RUN_STATUSES */
+export type WorkloadRunStatus = (typeof WORKLOAD_RUN_STATUSES)[number];

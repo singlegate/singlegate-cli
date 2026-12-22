@@ -1268,7 +1268,7 @@ export interface paths {
     };
     /**
      * List a workload's replicas
-     * @description Newest first, each with its status (Starting, Running, Restarting after a crash, Out of memory, Can't pull image, Waiting for a machine, Stopped or Unhealthy), the reason behind it under `details`, and each process's status and restarts, of the workload, which runs on its stamp's cloud. Includes waiting, failing and finished replicas (a scheduled job's runs, pre-deploy jobs), so crashes can be found. A static frontend runs no replicas and returns empty lists. When the region's cloud is not connected, `cluster.reachable` is false and the list is empty.
+     * @description Newest first, each with its status (Starting, Running, Restarting after a crash, Out of memory, Can't pull image, Waiting for a machine, Stopped or Unhealthy), the reason behind it under `details`, and each process's status and restarts, of the workload, which runs on its stamp's cloud. Includes waiting, failing and finished replicas (a scheduled job's runs), so crashes can be found; the pods of a pre-deploy command or a one-off run are not replicas and are not listed. A static frontend runs no replicas and returns empty lists. When the region's cloud is not connected, `cluster.reachable` is false and the list is empty.
      */
     get: operations["listWorkloadReplicas"];
     put?: never;
@@ -1293,6 +1293,90 @@ export interface paths {
     get: operations["getWorkloadLogs"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List a workload's one-off runs
+     * @description Newest first, with each run's command, status and exit code.
+     */
+    get: operations["listWorkloadRuns"];
+    put?: never;
+    /**
+     * Run a command in a workload's deployed image
+     * @description Queues one run of a shell command (`/bin/sh -c`) in the image of the workload's active release, with the variables, connections and size of that workload, in a replica of its own that serves no traffic and mounts none of the workload's volumes; returns 201 with it at once. Follow it with getWorkloadRunLog and poll getWorkloadRun until its status is `succeeded`, `failed` or `canceled`. The command passes its time limit: it is stopped and the run fails. A run is never retried: when the machine under it is replaced the run fails, and the command is run again by hand, so write commands that are safe to run twice. The command is kept and shown as sent to everyone who may view the workload, so never put a secret in it: keep secrets in the workload's variables and read them from the environment; in the output, the values of secret variables are masked. 400 when `reason` is missing on a production cloud. 409 when the workload is a static frontend (it has no image), has no active release yet, is being removed, would receive a variable that has no value (naming it), or already has 2 runs in progress. 429 past 10 runs started by the caller, across workloads, every 60 seconds, with Retry-After. Needs Deploy on the workload: developers hold it, except in a protected environment whose deployAccess is `admins`.
+     */
+    post: operations["createWorkloadRun"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a one-off run
+     * @description The run with its status and, once the command exited, its exit code. 404 when the run is not this workload's.
+     */
+    get: operations["getWorkloadRun"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}/log": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read a one-off run's output
+     * @description What the command printed, with the values of the workload's secret variables masked, from after the cursor. Pass the returned cursor back as `after`, with `wait=true` to hold the request until more arrives, until `complete` is true. A finished run's output is kept 90 days. Needs ViewLogs on the workload, as its replicas' logs do.
+     */
+    get: operations["getWorkloadRunLog"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Stop a one-off run
+     * @description Asks the run to stop and returns it: a run not started yet ends `canceled` at once, and a started one moments later, once its replica is removed (the command receives SIGTERM, then is killed). Asking again changes nothing. 409 when the run has already ended; 404 when it is not this workload's. Needs Deploy on the workload.
+     */
+    post: operations["cancelWorkloadRun"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3124,7 +3208,7 @@ export interface paths {
     put?: never;
     /**
      * Open a database access session
-     * @description Opens brokered access to the database and returns sign-in credentials; renew them with issueAccessSessionCredentials. The session's owner streams connections over the WebSocket /v1/access-sessions/:accessSessionId/streams. 403 when role is `admin` without the admin role on the project; 409 when the database is not active; 503 when the cloud is not connected right now, 504 when it does not answer in time, 422 when it refuses (the session is then stored as `failed` with a failureCode). 429 past the open-session limits (per person, per database, and per organization on one cloud) or the caller's rate of session creations; 503 also when too many sessions are open on the cloud. A session's stream sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past the cap of the target cloud's environment (30 minutes on staging, 15 on production), and on `reason` when a production session has none.
+     * @description Opens brokered access to the database and returns sign-in credentials, which work for the whole session. The session's owner streams connections over the WebSocket /v1/access-sessions/:accessSessionId/streams. 403 when role is `admin` without the admin role on the project; 409 when the database is not active; 503 when the cloud is not connected right now, 504 when it does not answer in time, 422 when it refuses (the session is then stored as `failed` with a failureCode). 429 past the open-session limits (per person, per database, and per organization on one cloud) or the caller's rate of session creations; 503 also when too many sessions are open on the cloud. A session's stream sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past 15 minutes (900 seconds), and on `reason` when a production session has none.
      */
     post: operations["createAccessSession"];
     delete?: never;
@@ -3144,26 +3228,6 @@ export interface paths {
     get: operations["getAccessSession"];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/databases/{databaseSlug}/access-sessions/{accessSessionId}/credentials": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Renew a database access session's credentials
-     * @description Returns a fresh sign-in token for the caller's own session, for use once the previous token expires; open connections are unaffected. 404 when the session is not the caller's, not `ready`, or expired.
-     */
-    post: operations["issueAccessSessionCredentials"];
     delete?: never;
     options?: never;
     head?: never;
@@ -3205,7 +3269,7 @@ export interface paths {
     put?: never;
     /**
      * Open a shell in a workload
-     * @description Opens a shell session in one running replica of the workload. The session's owner then opens the terminal WebSocket at /v1/access-sessions/:accessSessionId/terminal. 409 when the given replica is not a running replica of the workload or no replica is running; 503 when the cloud is not connected right now, 504 when it does not answer in time, 422 when it refuses. 429 past the open-session limits (per person, per workload, and per organization on one cloud) or the caller's rate of session creations; 503 also when too many sessions are open on the cloud. A session's terminal sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past the cap of the target cloud's environment (30 minutes on staging, 15 on production), and on `reason` when a production session has none.
+     * @description Opens a shell session in one running replica of the workload. The session's owner then opens the terminal WebSocket at /v1/access-sessions/:accessSessionId/terminal. 409 when the given replica is not a running replica of the workload or no replica is running; 503 when the cloud is not connected right now, 504 when it does not answer in time, 422 when it refuses. 429 past the open-session limits (per person, per workload, and per organization on one cloud) or the caller's rate of session creations; 503 also when too many sessions are open on the cloud. A session's terminal sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past 15 minutes (900 seconds), and on `reason` when a production session has none.
      */
     post: operations["createContainerSession"];
     delete?: never;
@@ -3266,7 +3330,7 @@ export interface paths {
     put?: never;
     /**
      * Open a KV store access session
-     * @description Opens brokered access to the store: Singlegate creates a user for the session on every replica of the store and returns its credentials, which work until the session ends. Connections are streamed through the session's socket, which needs a signed-in member. 429 past the open-session limits (per person, per store, and per organization on one cloud) or the caller's rate of session creations; 503 when too many sessions are open on the cloud. A session's stream sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past the cap of the target cloud's environment (30 minutes on staging, 15 on production), and on `reason` when a production session has none.
+     * @description Opens brokered access to the store: Singlegate creates a user for the session on every replica of the store and returns its credentials, which work until the session ends. Connections are streamed through the session's socket, which needs a signed-in member. 429 past the open-session limits (per person, per store, and per organization on one cloud) or the caller's rate of session creations; 503 when too many sessions are open on the cloud. A session's stream sockets are limited; one past the limit is closed with 1013. 400 on `ttlSeconds` past 15 minutes (900 seconds), and on `reason` when a production session has none.
      */
     post: operations["createKvStoreSession"];
     delete?: never;
@@ -7477,7 +7541,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -7803,7 +7868,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -7866,6 +7932,8 @@ export interface operations {
             buildTimeoutMinutes: number;
             /** @description How many of the workload's builds run at once, 1 to 2; its organization runs at most its runningBuildsLimit builds at once, and the rest wait in the queue */
             buildConcurrencyLimit: number;
+            /** @description The time limit, in seconds, the console and CLI fill in for a one-off run of a workload (createWorkloadRun requires it) */
+            runTimeoutSeconds: number;
             /** @description A new workload's size and machine tier. It mounts no disk yet, so its tier is `economy`; a static frontend takes null */
             size: {
               /** @description Number of replicas, 1 to 100 */
@@ -8252,7 +8320,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -8748,7 +8817,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -9057,7 +9127,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -9547,7 +9618,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -9966,7 +10038,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -10527,7 +10600,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               status:
                 | "queued"
@@ -10631,7 +10705,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               source: "runner" | "pod" | "platform";
               content: string;
@@ -12395,7 +12470,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               source: "runner" | "pod" | "platform";
               content: string;
@@ -12547,6 +12623,421 @@ export interface operations {
             skipped: boolean;
             replicaGone: boolean;
             stopped: boolean;
+          };
+        };
+      };
+    };
+  };
+  listWorkloadRuns: {
+    parameters: {
+      query?: {
+        before?: string | null;
+        after?: string | null;
+        /** @description Page size, 1 to 100; defaults to 10 */
+        limit?: number;
+      };
+      header?: never;
+      path: {
+        /** @description The organization's slug (not its name or id) */
+        orgSlug: string;
+        /** @description The team's slug (not its name or id) */
+        teamSlug: string;
+        /** @description The project's slug (not its name or id) */
+        projectSlug: string;
+        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
+        stampSlug: string;
+        /** @description The workload's slug */
+        workloadSlug: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 200 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            data: {
+              /** Format: uuid */
+              id: string;
+              /** @description The shell command, as it was sent */
+              command: string;
+              /** @description The command's time limit, in seconds, counted from its start */
+              timeoutSeconds: number;
+              /** @description Why it was run, as its creator gave it; null when none was */
+              reason: string | null;
+              /**
+               * @description queued, starting, running: in progress; succeeded: the command exited 0; failed: it exited with another code, passed its time limit or could not start (see errorMessage); canceled: it was stopped by cancelWorkloadRun or because its workload was removed
+               * @enum {string}
+               */
+              status:
+                | "queued"
+                | "starting"
+                | "running"
+                | "succeeded"
+                | "failed"
+                | "canceled";
+              /** @description The command's exit code; null until it exits, and for a run that was stopped or never started */
+              exitCode: number | null;
+              /** @description Why the run failed or was canceled; null otherwise */
+              errorMessage: string | null;
+              /** @description The image it runs in: the one the workload's active release ran when the run was created */
+              image: {
+                /** Format: uuid */
+                id: string;
+                tag: string;
+              };
+              /**
+               * Format: uuid
+               * @description The release its image and settings were taken from: the workload's active release when the run was created
+               */
+              deploymentId: string;
+              createdBy: {
+                id: string;
+                name: string;
+              } | null;
+              /** @description When it was asked to stop; the run ends `canceled` moments later, once its replica is gone */
+              cancelRequestedAt: string | null;
+              /** Format: date-time */
+              createdAt: string;
+              startedAt: string | null;
+              completedAt: string | null;
+            }[];
+            meta: {
+              /** @description The page size that was applied */
+              limit: number;
+              /** @description Whether more items exist beyond this page in the direction paged: older items when paging with `after` (or no cursor), newer items when paging with `before` */
+              hasMore: boolean;
+              /** @description Id of the first (newest) item on this page; pass it as `before` to fetch the newer page. null when the page is empty */
+              startCursor: string | null;
+              /** @description Id of the last (oldest) item on this page; pass it as `after` to fetch the next, older page. null when the page is empty */
+              endCursor: string | null;
+            };
+          };
+        };
+      };
+    };
+  };
+  createWorkloadRun: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Makes a retried write safe: a repeat with the same key and request, within 24 hours, returns the first response (with `Idempotent-Replayed: true`) instead of doing the work again. The same key with a different request gets 422; a repeat while the first is still running gets 409 with Retry-After. Server errors, 409, 423 and 429 are not kept, so a retry runs again. Keys belong to the API token or person that sends them. 1 to 255 visible ASCII characters; a UUID is typical. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description The organization's slug (not its name or id) */
+        orgSlug: string;
+        /** @description The team's slug (not its name or id) */
+        teamSlug: string;
+        /** @description The project's slug (not its name or id) */
+        projectSlug: string;
+        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
+        stampSlug: string;
+        /** @description The workload's slug */
+        workloadSlug: string;
+      };
+      cookie?: never;
+    };
+    /** @description Body */
+    requestBody?: {
+      content: {
+        "application/json": {
+          /** @description The shell command, run with `/bin/sh -c` in the image's working directory, e.g. `node scripts/backfill.js`. Never put a secret in it */
+          command: string;
+          /** @description The command's time limit, in seconds, at most 21600 (6 hours). Required: getWorkloadDefaults has the value the console and CLI fill in (runTimeoutSeconds) */
+          timeoutSeconds: number;
+          /** @description Why the command is run, kept with the run for audit; required on a production cloud */
+          reason?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description 201 */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** @description The shell command, as it was sent */
+            command: string;
+            /** @description The command's time limit, in seconds, counted from its start */
+            timeoutSeconds: number;
+            /** @description Why it was run, as its creator gave it; null when none was */
+            reason: string | null;
+            /**
+             * @description queued, starting, running: in progress; succeeded: the command exited 0; failed: it exited with another code, passed its time limit or could not start (see errorMessage); canceled: it was stopped by cancelWorkloadRun or because its workload was removed
+             * @enum {string}
+             */
+            status:
+              | "queued"
+              | "starting"
+              | "running"
+              | "succeeded"
+              | "failed"
+              | "canceled";
+            /** @description The command's exit code; null until it exits, and for a run that was stopped or never started */
+            exitCode: number | null;
+            /** @description Why the run failed or was canceled; null otherwise */
+            errorMessage: string | null;
+            /** @description The image it runs in: the one the workload's active release ran when the run was created */
+            image: {
+              /** Format: uuid */
+              id: string;
+              tag: string;
+            };
+            /**
+             * Format: uuid
+             * @description The release its image and settings were taken from: the workload's active release when the run was created
+             */
+            deploymentId: string;
+            createdBy: {
+              id: string;
+              name: string;
+            } | null;
+            /** @description When it was asked to stop; the run ends `canceled` moments later, once its replica is gone */
+            cancelRequestedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            startedAt: string | null;
+            completedAt: string | null;
+          };
+        };
+      };
+    };
+  };
+  getWorkloadRun: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The organization's slug (not its name or id) */
+        orgSlug: string;
+        /** @description The team's slug (not its name or id) */
+        teamSlug: string;
+        /** @description The project's slug (not its name or id) */
+        projectSlug: string;
+        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
+        stampSlug: string;
+        /** @description The workload's slug */
+        workloadSlug: string;
+        workloadRunId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 200 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** @description The shell command, as it was sent */
+            command: string;
+            /** @description The command's time limit, in seconds, counted from its start */
+            timeoutSeconds: number;
+            /** @description Why it was run, as its creator gave it; null when none was */
+            reason: string | null;
+            /**
+             * @description queued, starting, running: in progress; succeeded: the command exited 0; failed: it exited with another code, passed its time limit or could not start (see errorMessage); canceled: it was stopped by cancelWorkloadRun or because its workload was removed
+             * @enum {string}
+             */
+            status:
+              | "queued"
+              | "starting"
+              | "running"
+              | "succeeded"
+              | "failed"
+              | "canceled";
+            /** @description The command's exit code; null until it exits, and for a run that was stopped or never started */
+            exitCode: number | null;
+            /** @description Why the run failed or was canceled; null otherwise */
+            errorMessage: string | null;
+            /** @description The image it runs in: the one the workload's active release ran when the run was created */
+            image: {
+              /** Format: uuid */
+              id: string;
+              tag: string;
+            };
+            /**
+             * Format: uuid
+             * @description The release its image and settings were taken from: the workload's active release when the run was created
+             */
+            deploymentId: string;
+            createdBy: {
+              id: string;
+              name: string;
+            } | null;
+            /** @description When it was asked to stop; the run ends `canceled` moments later, once its replica is gone */
+            cancelRequestedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            startedAt: string | null;
+            completedAt: string | null;
+          };
+        };
+      };
+    };
+  };
+  getWorkloadRunLog: {
+    parameters: {
+      query?: {
+        after?: string;
+        wait?: boolean | string;
+      };
+      header?: never;
+      path: {
+        /** @description The organization's slug (not its name or id) */
+        orgSlug: string;
+        /** @description The team's slug (not its name or id) */
+        teamSlug: string;
+        /** @description The project's slug (not its name or id) */
+        projectSlug: string;
+        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
+        stampSlug: string;
+        /** @description The workload's slug */
+        workloadSlug: string;
+        workloadRunId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 200 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            entries: {
+              /** Format: uuid */
+              id: string;
+              /** Format: uuid */
+              runId: string;
+              /** @enum {string} */
+              stage:
+                | "provision_dns"
+                | "provision_hub"
+                | "provision_cluster"
+                | "provision_database"
+                | "provision_volume"
+                | "build_workload"
+                | "pre_deploy_workload"
+                | "deploy_workload"
+                | "ready_workload"
+                | "publish_frontend_release"
+                | "teardown_workload"
+                | "deprovision_volume"
+                | "deprovision_database"
+                | "teardown_project"
+                | "deprovision_cluster"
+                | "provision_kv_store"
+                | "deprovision_kv_store"
+                | "build_sandbox_template"
+                | "check_sandbox_template"
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
+              /** @enum {string} */
+              source: "runner" | "pod" | "platform";
+              content: string;
+              /** Format: date-time */
+              createdAt: string;
+            }[];
+            cursor: string | null;
+            complete: boolean;
+            omittedBytes: number;
+            expired: boolean;
+          };
+        };
+      };
+    };
+  };
+  cancelWorkloadRun: {
+    parameters: {
+      query?: never;
+      header?: {
+        /** @description Makes a retried write safe: a repeat with the same key and request, within 24 hours, returns the first response (with `Idempotent-Replayed: true`) instead of doing the work again. The same key with a different request gets 422; a repeat while the first is still running gets 409 with Retry-After. Server errors, 409, 423 and 429 are not kept, so a retry runs again. Keys belong to the API token or person that sends them. 1 to 255 visible ASCII characters; a UUID is typical. */
+        "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+      };
+      path: {
+        /** @description The organization's slug (not its name or id) */
+        orgSlug: string;
+        /** @description The team's slug (not its name or id) */
+        teamSlug: string;
+        /** @description The project's slug (not its name or id) */
+        projectSlug: string;
+        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
+        stampSlug: string;
+        /** @description The workload's slug */
+        workloadSlug: string;
+        workloadRunId: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 200 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uuid */
+            id: string;
+            /** @description The shell command, as it was sent */
+            command: string;
+            /** @description The command's time limit, in seconds, counted from its start */
+            timeoutSeconds: number;
+            /** @description Why it was run, as its creator gave it; null when none was */
+            reason: string | null;
+            /**
+             * @description queued, starting, running: in progress; succeeded: the command exited 0; failed: it exited with another code, passed its time limit or could not start (see errorMessage); canceled: it was stopped by cancelWorkloadRun or because its workload was removed
+             * @enum {string}
+             */
+            status:
+              | "queued"
+              | "starting"
+              | "running"
+              | "succeeded"
+              | "failed"
+              | "canceled";
+            /** @description The command's exit code; null until it exits, and for a run that was stopped or never started */
+            exitCode: number | null;
+            /** @description Why the run failed or was canceled; null otherwise */
+            errorMessage: string | null;
+            /** @description The image it runs in: the one the workload's active release ran when the run was created */
+            image: {
+              /** Format: uuid */
+              id: string;
+              tag: string;
+            };
+            /**
+             * Format: uuid
+             * @description The release its image and settings were taken from: the workload's active release when the run was created
+             */
+            deploymentId: string;
+            createdBy: {
+              id: string;
+              name: string;
+            } | null;
+            /** @description When it was asked to stop; the run ends `canceled` moments later, once its replica is gone */
+            cancelRequestedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            startedAt: string | null;
+            completedAt: string | null;
           };
         };
       };
@@ -13380,7 +13871,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -14152,7 +14644,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -20061,7 +20554,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -20230,7 +20724,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -20596,7 +21091,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -21560,7 +22056,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -21732,7 +22229,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -22141,7 +22639,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -22783,7 +23282,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -22948,7 +23448,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -23315,7 +23816,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               kind: "provision" | "release" | "deprovision" | "build";
               /** @enum {string} */
@@ -24327,7 +24829,8 @@ export interface operations {
                   | "deprovision_kv_store"
                   | "build_sandbox_template"
                   | "check_sandbox_template"
-                  | "deprovision_sandbox_template";
+                  | "deprovision_sandbox_template"
+                  | "run_workload_command";
                 /** @enum {string} */
                 kind: "provision" | "release" | "deprovision" | "build";
                 /** @enum {string} */
@@ -25900,7 +26403,8 @@ export interface operations {
                 | "deprovision_kv_store"
                 | "build_sandbox_template"
                 | "check_sandbox_template"
-                | "deprovision_sandbox_template";
+                | "deprovision_sandbox_template"
+                | "run_workload_command";
               /** @enum {string} */
               source: "runner" | "pod" | "platform";
               content: string;
@@ -26030,7 +26534,7 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description Session length in seconds, at most 1800 on a staging cloud and 900 on a production one; default 900
+           * @description Session length in seconds, at most 900; default 900
            * @default 900
            */
           ttlSeconds?: number;
@@ -26093,11 +26597,11 @@ export interface operations {
             credentials: {
               /** @description The database login to sign in as */
               username: string;
-              /** @description Short-lived token, used as the password. It opens new connections until expiresAt; open connections outlive it */
+              /** @description Token used as the password. It opens new connections for the whole session */
               token: string;
               /**
                * Format: date-time
-               * @description When the token stops opening new connections
+               * @description When the token stops opening new connections: when the session ends
                */
               expiresAt: string;
             };
@@ -26171,48 +26675,6 @@ export interface operations {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-          };
-        };
-      };
-    };
-  };
-  issueAccessSessionCredentials: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description The organization's slug (not its name or id) */
-        orgSlug: string;
-        /** @description The team's slug (not its name or id) */
-        teamSlug: string;
-        /** @description The project's slug (not its name or id) */
-        projectSlug: string;
-        /** @description The stamp's slug, <environment slug>.<region slug> (not its name or id), e.g. production.us-east */
-        stampSlug: string;
-        /** @description The database's slug */
-        databaseSlug: string;
-        accessSessionId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description 200 */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** @description The database login to sign in as */
-            username: string;
-            /** @description Short-lived token, used as the password. It opens new connections until expiresAt; open connections outlive it */
-            token: string;
-            /**
-             * Format: date-time
-             * @description When the token stops opening new connections
-             */
-            expiresAt: string;
           };
         };
       };
@@ -26408,7 +26870,7 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description Session length in seconds, at most 1800 on a staging cloud and 900 on a production one; default 900
+           * @description Session length in seconds, at most 900; default 900
            * @default 900
            */
           ttlSeconds?: number;
@@ -26726,7 +27188,7 @@ export interface operations {
       content: {
         "application/json": {
           /**
-           * @description Session length in seconds, at most 1800 on a staging cloud and 900 on a production one; default 900
+           * @description Session length in seconds, at most 900; default 900
            * @default 900
            */
           ttlSeconds?: number;
@@ -26788,11 +27250,11 @@ export interface operations {
             credentials: {
               /** @description The database login to sign in as */
               username: string;
-              /** @description Short-lived token, used as the password. It opens new connections until expiresAt; open connections outlive it */
+              /** @description Token used as the password. It opens new connections for the whole session */
               token: string;
               /**
                * Format: date-time
-               * @description When the token stops opening new connections
+               * @description When the token stops opening new connections: when the session ends
                */
               expiresAt: string;
             };
@@ -28773,6 +29235,7 @@ export const pathsV1OrganizationsOrgSlugWorkloadsGetResponses200ContentApplicati
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugWorkloadsGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -28880,6 +29343,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugWorkload
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugWorkloadsGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29017,6 +29481,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29184,6 +29649,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsPostResponses201ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29291,6 +29757,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29439,6 +29906,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugPatchResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29549,6 +30017,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRepositoryPutResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -29737,6 +30206,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugDeploymentsWorkloadDeploymentIdGetResponses200ContentApplicationJsonStagesStatusValues: ReadonlyArray<
   FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/deployments/{workloadDeploymentId}"]["get"]["responses"]["200"]["content"]["application/json"]["stages"]["status"]
@@ -29780,6 +30250,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugDeploymentsWorkloadDeploymentIdLogGetResponses200ContentApplicationJsonEntriesSourceValues: ReadonlyArray<
   FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/deployments/{workloadDeploymentId}/log"]["get"]["responses"]["200"]["content"]["application/json"]["entries"]["source"]
@@ -30207,6 +30678,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugBuildsBuildIdLogGetResponses200ContentApplicationJsonEntriesSourceValues: ReadonlyArray<
   FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/builds/{buildId}/log"]["get"]["responses"]["200"]["content"]["application/json"]["entries"]["source"]
@@ -30238,6 +30710,46 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "stopped",
   "unhealthy",
 ];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsGetResponses200ContentApplicationJsonDataStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs"]["get"]["responses"]["200"]["content"]["application/json"]["data"]["status"]
+> = ["queued", "starting", "running", "succeeded", "failed", "canceled"];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsPostResponses201ContentApplicationJsonStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs"]["post"]["responses"]["201"]["content"]["application/json"]["status"]
+> = ["queued", "starting", "running", "succeeded", "failed", "canceled"];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdGetResponses200ContentApplicationJsonStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}"]["get"]["responses"]["200"]["content"]["application/json"]["status"]
+> = ["queued", "starting", "running", "succeeded", "failed", "canceled"];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdLogGetResponses200ContentApplicationJsonEntriesStageValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}/log"]["get"]["responses"]["200"]["content"]["application/json"]["entries"]["stage"]
+> = [
+  "provision_dns",
+  "provision_hub",
+  "provision_cluster",
+  "provision_database",
+  "provision_volume",
+  "build_workload",
+  "pre_deploy_workload",
+  "deploy_workload",
+  "ready_workload",
+  "publish_frontend_release",
+  "teardown_workload",
+  "deprovision_volume",
+  "deprovision_database",
+  "teardown_project",
+  "deprovision_cluster",
+  "provision_kv_store",
+  "deprovision_kv_store",
+  "build_sandbox_template",
+  "check_sandbox_template",
+  "deprovision_sandbox_template",
+  "run_workload_command",
+];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdLogGetResponses200ContentApplicationJsonEntriesSourceValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}/log"]["get"]["responses"]["200"]["content"]["application/json"]["entries"]["source"]
+> = ["runner", "pod", "platform"];
+export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdCancelPostResponses200ContentApplicationJsonStatusValues: ReadonlyArray<
+  FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/runs/{workloadRunId}/cancel"]["post"]["responses"]["200"]["content"]["application/json"]["status"]
+> = ["queued", "starting", "running", "succeeded", "failed", "canceled"];
 export const pathsV1OrganizationsOrgSlugClusterAccountsGetResponses200ContentApplicationJsonDataCloudProviderValues: ReadonlyArray<
   FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/cluster-accounts"]["get"]["responses"]["200"]["content"]["application/json"]["data"]["cloudProvider"]
 > = ["aws"];
@@ -30343,6 +30855,7 @@ export const pathsV1OrganizationsOrgSlugClustersGetResponses200ContentApplicatio
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugClustersGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -31200,6 +31713,7 @@ export const pathsV1OrganizationsOrgSlugClustersClusterSlugGetResponses200Conten
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugClustersClusterSlugGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -34819,6 +35333,7 @@ export const pathsV1OrganizationsOrgSlugDatabasesGetResponses200ContentApplicati
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugDatabasesGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -34890,6 +35405,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -34994,6 +35510,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesDatabaseSlugGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35232,6 +35749,7 @@ export const pathsV1OrganizationsOrgSlugVolumesGetResponses200ContentApplication
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugVolumesGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35300,6 +35818,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugVolumesVolumeSlugGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35421,6 +35940,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugVolumesGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35583,6 +36103,7 @@ export const pathsV1OrganizationsOrgSlugKvStoresGetResponses200ContentApplicatio
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugKvStoresGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35660,6 +36181,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugKvStoresGetResponses200ContentApplicationJsonDataLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -35785,6 +36307,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugKvStoresKvStoreSlugGetResponses200ContentApplicationJsonLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -36043,6 +36566,7 @@ export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsSt
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugVolumeAttachmentsGetResponses200ContentApplicationJsonVolumeLatestRunAnyOf0KindValues: ReadonlyArray<
   Extract<
@@ -36432,6 +36956,7 @@ export const pathsV1OrganizationsOrgSlugDeploymentsDeploymentIdLogGetResponses20
   "build_sandbox_template",
   "check_sandbox_template",
   "deprovision_sandbox_template",
+  "run_workload_command",
 ];
 export const pathsV1OrganizationsOrgSlugDeploymentsDeploymentIdLogGetResponses200ContentApplicationJsonEntriesSourceValues: ReadonlyArray<
   FlattenedDeepRequired<paths>["/v1/organizations/{orgSlug}/deployments/{deploymentId}/log"]["get"]["responses"]["200"]["content"]["application/json"]["entries"]["source"]

@@ -154,6 +154,45 @@ Only a build of the workload's branch, or of a tag, is ever released. A build of
 request, is a check. In a protected environment, or with auto deploy off, `singlegate workloads build` only makes the build,
 and `singlegate workloads deploy` releases it.
 
+## One-off runs
+
+A one-off run is a command run once in a workload's deployed image, outside the replicas that serve it: a backfill,
+a migration by hand, a script. Everything after `--` is the command.
+
+```bash
+singlegate workloads run web -- node scripts/backfill-orders.js --since 2026-01-01
+singlegate workloads run web --timeout 2h -- 'npm run migrate && npm run seed'  # one quoted word keeps the shell's syntax
+singlegate workloads run billing-worker --detach -- python manage.py rebuild_invoices
+singlegate workloads run web --stamp production.us-east --reason "backfill order totals" -- node scripts/backfill-orders.js
+singlegate workloads runs web                                                   # its runs: command, status, exit code, who, when
+singlegate workloads runs info web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47
+singlegate workloads runs logs web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47 --follow
+singlegate workloads runs cancel web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47
+```
+
+`workloads run` prints the command's output as it is written and exits with the command's exit code; a run that
+failed without one (it passed its time limit, or could not start) or was canceled exits with `1`. `--detach` returns
+as soon as the run is started, with exit code `0`, so `run --detach -- … && next` goes on. Ctrl-C stops following and
+leaves the run going, with exit code `130`. Both print the `runs logs` and `runs cancel` commands for it.
+
+`runs info`, `runs logs` and `runs cancel` take the workload's name, then the run's id. A run's id alone is the run,
+and its workload is asked for; a workload's name alone asks which of its runs.
+
+- It runs with `/bin/sh -c` in the image of the workload's active release, with the workload's variables,
+  connections and size, in a replica of its own that serves no traffic. It mounts none of the workload's volumes. A
+  workload with no release yet, and a static frontend, have no image to run in.
+- Several words after `--` are quoted so that shell reads the same words; to use pipes, `&&` or redirects, give the
+  command as one quoted word.
+- `--timeout` takes `90m`, `2h`, `1h30m` or a number of seconds: 1 hour when not given, 6 hours at most. At the limit
+  the command is stopped and the run fails.
+- A workload runs 2 at a time; one more is refused, not queued.
+- A run is never retried: when its machine is replaced the run fails, so write commands that are safe to run twice.
+- The command is kept and shown, as typed, to everyone who may view the workload. Keep secrets in the workload's
+  variables (`singlegate env set NAME --secret`) and read them from the environment, never in the command; their
+  values are masked in the output.
+- On production a run needs a reason, kept with the run: `--reason`, or it is asked for.
+- Starting and stopping a run need deploy access to the workload; reading its output needs the logs permission.
+
 ## Environment variables
 
 Variables are set at a level: the organization, a team, the project, a stamp or a workload; the narrowest wins. Every

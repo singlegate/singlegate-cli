@@ -1,4 +1,8 @@
-import { CLI_COMMAND_NAME, SECRET_PLACEHOLDER } from "../constants/inputs";
+import {
+  CLI_COMMAND_NAME,
+  END_OF_OPTIONS,
+  SECRET_PLACEHOLDER,
+} from "../constants/inputs";
 import { flagText } from "./flagText";
 import type { ResolvedInput } from "./resolveInputs";
 import { shellQuote } from "./shellQuote";
@@ -44,24 +48,33 @@ function wordsFor(
 /**
  * the command that does what an interactive run did, with no question: what the person typed, then every input the
  * run resolved for them (answers, the linked directory's and default values, only options), arguments before
- * options. A secret's value is never printed: a placeholder stands for it
+ * options. A secret's value is never printed: a placeholder stands for it. What was typed after `--` (the command of
+ * `workloads run`) stays last, since every word after it is taken as it is. `lateOperands` are arguments that were
+ * typed but belong after the ones the run settled (a run's id typed without its workload, which comes first): they
+ * are left out of `typed` and printed after the settled arguments
  */
 export function equivalentCommand(
   typed: readonly string[],
   resolved: readonly ResolvedInput[],
   positionals: ReadonlySet<string>,
   extras: readonly ExtraWord[] = [],
+  lateOperands: readonly string[] = [],
 ): string {
   const settled = resolved
     .filter((input) => input.source !== "given")
     .map((input) => wordsFor(input, positionals));
+  const end = typed.indexOf(END_OF_OPTIONS);
+  const beforeEnd = end === -1 ? typed : typed.slice(0, end);
+  const fromEnd = end === -1 ? [] : typed.slice(end);
   return [
     CLI_COMMAND_NAME,
-    ...typed.map(shellQuote),
+    ...beforeEnd.map(shellQuote),
     ...settled.filter((input) => input.positional).flatMap((i) => i.words),
+    ...lateOperands.map(shellQuote),
     ...settled.flatMap((input) =>
       input.positional ? input.extra : [...input.words, ...input.extra],
     ),
     ...extraWords(extras),
+    ...fromEnd.map(shellQuote),
   ].join(" ");
 }

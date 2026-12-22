@@ -86,6 +86,38 @@ describe("equivalentCommand", () => {
     );
   });
 
+  it("keeps what was typed after -- last, where every word is taken as it is", () => {
+    assert.equal(
+      equivalentCommand(
+        ["workloads", "run", "--timeout", "2h", "--", "node", "a.js", "--all"],
+        [
+          resolved("workload", "web", "asked"),
+          resolved("stamp", "production.us", "only"),
+          resolved("reason", "backfill orders", "asked"),
+        ],
+        new Set(["workload"]),
+      ),
+      "singlegate workloads run --timeout 2h web --stamp production.us --reason 'backfill orders' -- node a.js --all",
+    );
+  });
+
+  it("writes an argument typed after one that was left out after the settled arguments", () => {
+    assert.equal(
+      equivalentCommand(
+        ["workloads", "runs", "logs", "--follow"],
+        [
+          resolved("workload", "web", "asked"),
+          resolved("stamp", "production.us", "only"),
+          resolved("run", "0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47", "given"),
+        ],
+        new Set(["workload", "run"]),
+        [],
+        ["0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47"],
+      ),
+      "singlegate workloads runs logs --follow web 0193b7a2-4c1e-7d3a-9f55-2b6c8e0a1d47 --stamp production.us",
+    );
+  });
+
   it("never prints a secret: a placeholder stands for it", () => {
     const command = equivalentCommand(
       ["auth", "login"],
