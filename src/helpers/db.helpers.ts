@@ -62,7 +62,7 @@ const DATABASE_ACCESS_ROLE = defineInput({
 export async function openSession(inputs: CommandInputs, opts: SessionOptions) {
   const port = parsePositiveInt(opts.port, "--port", true);
   const ttlSeconds = opts.ttl ? parsePositiveInt(opts.ttl, "--ttl") : undefined;
-  const { database: slug } = await inputs.resolve(DATABASE);
+  const { slug } = (await inputs.resolve(DATABASE)).database;
   const { role } = await inputs.resolve(DATABASE_ACCESS_ROLE);
   const target = { ...(await stampTarget(inputs)), databaseSlug: slug };
   const reason = await sessionReason(inputs, opts.reason);
@@ -87,7 +87,7 @@ export async function openSession(inputs: CommandInputs, opts: SessionOptions) {
     reason,
     port,
   });
-  return { slug, database, opened };
+  return { database, opened };
 }
 
 /** adds the options of a database session: its access level, local port, lifetime and reason */

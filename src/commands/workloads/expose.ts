@@ -1,10 +1,11 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../inputs/shellQuote";
 import { WORKLOAD_EXPOSURES } from "../../constants/apiValues";
 import { expectStatus } from "../../api/client";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { fixedChoices } from "../../inputs/fixedChoices";
 import { defineInput } from "../../inputs/input";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
   withStampOptions,
@@ -36,7 +37,7 @@ async function expose(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   const { exposure } = await inputs.resolve(EXPOSURE);
   const body = apiBody<"updateServiceExposure">({
     exposure,
@@ -56,7 +57,7 @@ async function expose(
       workload,
       key,
       opts,
-      `${slug} is ${body.exposure}; a running release is deployed again to apply it (singlegate workloads deployments --workload ${slug}).`,
+      `${name} is ${body.exposure}; a running release is deployed again to apply it (\`singlegate workloads deployments ${shellQuote(name)}\`).`,
     );
   });
 }

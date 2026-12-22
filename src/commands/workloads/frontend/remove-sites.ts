@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { expectStatus } from "../../../api/client";
 import type { CommandInputs } from "../../../inputs/commandInputs";
-import { workloadTarget } from "../../../inputs/targets";
+import { workloadName, workloadTarget } from "../../../inputs/targets";
 import { info, printJson } from "../../../output/print";
 import {
   runCommand,
@@ -20,7 +20,7 @@ async function removeSites(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const { workloadSlug } = params;
+  const name = await workloadName(inputs);
   const result = expectStatus(
     await api.POST(
       "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/remove-sites",
@@ -33,7 +33,7 @@ async function removeSites(
     return;
   }
   info(
-    `Removed ${result.removed} site${result.removed === 1 ? "" : "s"} from ${workloadSlug}.`,
+    `Removed ${result.removed} site${result.removed === 1 ? "" : "s"} from ${name}.`,
   );
 }
 

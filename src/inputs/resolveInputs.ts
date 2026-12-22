@@ -1,4 +1,5 @@
 import type { Api } from "../api/client";
+import { LISTED_NAMES_LIMIT } from "../constants/inputs";
 import { CliError, EXIT } from "../errors";
 import { flagText } from "./flagText";
 import type { AnyInput, Choice, ResolvedValues } from "./input";
@@ -97,23 +98,65 @@ function givenFor(spec: AnyInput, session: InputSession) {
   return typeof given === "string" ? given : undefined;
 }
 
-/** the choice a given name means, or the spec's not-found error */
+/** whether a value given by name is looked up among the spec's choices */
+const looksUp = (spec: AnyInput): boolean =>
+  spec.lookUp === true || spec.byName === true;
+
+/** the names a not-found error lists: the first few, and how many more there are */
+function listedNames(choices: Choice<unknown>[]): string {
+  const names = choices.map((choice) => choice.value);
+  const shown = names.slice(0, LISTED_NAMES_LIMIT).join(", ");
+  const more = names.length - LISTED_NAMES_LIMIT;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+/** the error when a given name is none of the choices; for a spec picked by name, it says so and lists the names */
+function notFound(
+  spec: AnyInput,
+  choices: Choice<unknown>[],
+  named: string,
+  values: Record<string, unknown>,
+): CliError {
+  if (!spec.byName) {
+    return new CliError(
+      spec.notFound?.(named, values) ?? `There is no ${spec.noun} ${named}.`,
+      EXIT.notFound,
+    );
+  }
+  const base =
+    spec.notFound?.(named, values) ??
+    `There is no ${spec.noun} named "${named}".`;
+  const existing =
+    choices.length > 0 ? `: ${listedNames(choices)}` : "; there is none yet";
+  return new CliError(
+    `${base} A ${spec.noun} is picked by its name, in any case, not by its slug${existing}.`,
+    EXIT.notFound,
+  );
+}
+
+/**
+ * the choice a given name means, or the spec's not-found error. A spec picked by name matches whatever the case, and
+ * refuses a name two choices share rather than take the first
+ */
 function lookUp(
   spec: AnyInput,
   choices: Choice<unknown>[],
   named: string,
   values: Record<string, unknown>,
 ): Choice<unknown> {
-  const matches =
-    spec.matches ?? ((choice: Choice<unknown>) => choice.value === named);
-  const found = choices.find((choice) => matches(choice, named));
-  if (!found) {
+  const sameName = (choice: Choice<unknown>) =>
+    choice.value.toLowerCase() === named.toLowerCase();
+  const sameValue = (choice: Choice<unknown>) => choice.value === named;
+  const matches = spec.matches ?? (spec.byName ? sameName : sameValue);
+  const found = choices.filter((choice) => matches(choice, named));
+  if (found.length === 0) throw notFound(spec, choices, named, values);
+  if (spec.byName && found.length > 1) {
     throw new CliError(
-      spec.notFound?.(named, values) ?? `There is no ${spec.noun} ${named}.`,
-      EXIT.notFound,
+      `More than one ${spec.noun} is named "${named}" (${found.map((choice) => choice.label).join("; ")}), so the name picks none. Rename one first.`,
+      EXIT.usage,
     );
   }
-  return found;
+  return found[0];
 }
 
 /** resolves one spec whose needs are resolved: given, stored, the only option, or asked */
@@ -131,12 +174,21 @@ async function resolveOne(
   };
   const given = givenFor(spec, session);
   if (Array.isArray(given)) {
-    return { value: given, text: given, source: "given" };
+    if (!spec.choices || !looksUp(spec)) {
+      return { value: given, text: given, source: "given" };
+    }
+    const choices = await spec.choices(context);
+    const found = given.map((named) => lookUp(spec, choices, named, values));
+    return {
+      value: found.map((choice) => choice.data),
+      text: found.map((choice) => choice.value),
+      source: "given",
+    };
   }
   const named = given ?? (await spec.stored?.(context));
   if (named !== undefined) {
     const source = given === undefined ? "stored" : "given";
-    if (!spec.lookUp || !spec.choices) {
+    if (!spec.choices || !looksUp(spec)) {
       return { value: named, text: named, source };
     }
     const found = lookUp(spec, await spec.choices(context), named, values);
@@ -164,7 +216,12 @@ async function resolveOne(
   if (spec.many) {
     if (!session.interactive) throw missing(spec, session, usable);
     const picked = await session.prompter.selectMany(spec.question, choices);
-    return { value: picked, text: picked, source: "asked" };
+    const found = picked.map((named) => lookUp(spec, usable, named, values));
+    return {
+      value: found.map((choice) => choice.data),
+      text: found.map((choice) => choice.value),
+      source: "asked",
+    };
   }
   if (usable.length === 1 && spec.takeOnly) {
     return { value: usable[0].data, text: usable[0].value, source: "only" };

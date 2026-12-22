@@ -11,7 +11,7 @@ import {
 } from "../../../helpers/workloads.frontend.helpers";
 import { expectStatus } from "../../../api/client";
 import type { CommandInputs } from "../../../inputs/commandInputs";
-import { workloadTarget } from "../../../inputs/targets";
+import { workloadName, workloadTarget } from "../../../inputs/targets";
 import { info, printJson } from "../../../output/print";
 
 type RevalidateOptions = CommandOptions & RevalidateFlags;
@@ -28,7 +28,7 @@ async function revalidate(
   const body = revalidateBody(opts);
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const { workloadSlug } = params;
+  const name = await workloadName(inputs);
   const result = expectStatus(
     await api.POST(
       "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads/{workloadSlug}/revalidate",
@@ -41,7 +41,7 @@ async function revalidate(
     return;
   }
   info(
-    `Marked ${result.invalidated} cached page${result.invalidated === 1 ? "" : "s"} stale on ${workloadSlug}.`,
+    `Marked ${result.invalidated} cached page${result.invalidated === 1 ? "" : "s"} stale on ${name}.`,
   );
 }
 

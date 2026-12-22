@@ -1,8 +1,9 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../inputs/shellQuote";
 import { expectStatus } from "../../api/client";
 import { info } from "../../output/print";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   parsePositiveInt,
   runCommand,
@@ -34,7 +35,7 @@ async function deploy(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   // a followed deployment stays open, so the command that needs no question is printed now
   inputs.printCommand();
   const workload = expectStatus(
@@ -79,7 +80,7 @@ async function deploy(
             },
           ),
         opts,
-        `singlegate workloads deployments --workload ${slug}`,
+        `singlegate workloads deployments ${shellQuote(name)}`,
       );
       deployment = expectStatus(
         await api.GET(

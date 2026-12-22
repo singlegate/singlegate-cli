@@ -26,8 +26,8 @@ async function listWorkloads(
     workloads,
     Boolean(opts.json),
     (workload) => ({
-      slug: workload.slug,
       name: workload.name,
+      slug: workload.slug,
       type: workload.workloadType,
       branch: workload.branch,
       status: resourceStatusText(workload),
@@ -37,8 +37,8 @@ async function listWorkloads(
       missing: workload.missingVariableNames.join(", "),
     }),
     [
-      ["slug", "slug"],
       ["name", "name"],
+      ["slug", "slug"],
       ["type", "type"],
       ["branch", "branch"],
       ["status", "status"],

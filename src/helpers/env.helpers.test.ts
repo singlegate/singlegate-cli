@@ -12,6 +12,7 @@ import {
   parseAssignments,
   parseVersionNumber,
   secretAssignments,
+  sourceText,
   type SecretValueSource,
 } from "./env.helpers";
 
@@ -218,5 +219,26 @@ describe("secretAssignments", () => {
     );
     await assert.rejects(secretAssignments(["A"], piped("\n")), /is empty/);
     await assert.rejects(secretAssignments([""], piped("x")), /needs a name/);
+  });
+});
+
+describe("sourceText", () => {
+  /** a source of the given level, set by a database or store, or by the level itself */
+  const source = (
+    level: string,
+    resource: { id: string; slug: string; name: string } | null,
+  ) => ({ level, resource }) as Parameters<typeof sourceText>[0];
+
+  it("names the database or store a connection variable comes from, never its slug", () => {
+    assert.equal(
+      sourceText(
+        source("database", { id: "d1", slug: "k3x9a2m", name: "orders" }),
+      ),
+      "database orders",
+    );
+  });
+
+  it("is the level alone for a variable a level sets", () => {
+    assert.equal(sourceText(source("project", null)), "project");
   });
 });

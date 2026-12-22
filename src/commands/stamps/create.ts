@@ -60,7 +60,7 @@ async function createStamp(
       stamp,
       key,
       opts,
-      `Created stamp ${stamp.slug} on ${stampCloudNames(stamp)}. Grant teams with \`singlegate stamps teams ${stamp.slug} --team <slug>\`.`,
+      `Created stamp ${stamp.slug} on ${stampCloudNames(stamp)}. Grant teams with \`singlegate stamps teams ${stamp.slug} --team <name>\`.`,
     );
   });
 }
@@ -77,7 +77,7 @@ export function register(parent: Command): Command {
       .option("--environment <slug>", "the environment")
       .option("--region <slug>", "the region")
       .option(
-        "--private-cloud <slug>",
+        "--private-cloud <name>",
         "the private cloud in the region's location that serves it (`singlegate clouds` lists them)",
       ),
   ).action((_opts, cmd: Command) => runCommand(cmd, {}, createStamp));

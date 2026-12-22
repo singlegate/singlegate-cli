@@ -3,9 +3,9 @@ import { listAll } from "../api/listAll";
 import { ORG, PROJECT, PROJECT_STAMP } from "./context";
 import { defineInput, type Choice } from "./input";
 import { projectParams, type ProjectRef } from "./projectParams";
-import { textChoice } from "./choice";
+import { nameChoice } from "./choice";
 
-/** a store as attach commands need it: its id for the request, its name for messages */
+/** a database, KV store or volume as commands need it: its slug and id for requests, its name for messages */
 export interface StoreRef {
   id: string;
   slug: string;
@@ -21,15 +21,13 @@ const stampParams = (values: StampValues) => ({
   stampSlug: values.stamp,
 });
 
-/** a store as a question shows it */
-const storeLabel = (store: { name: string; slug: string }, detail: string) =>
-  `${store.name} (${store.slug}, ${detail})`;
-
-/** whether a name given on the command line means this store: its slug, its name or its id */
-const namesStore = (choice: Choice<StoreRef>, named: string) =>
-  choice.data.slug === named ||
-  choice.data.name === named ||
-  choice.data.id === named;
+/** a database, KV store or volume as a choice picked by name, which is unique in its project × stamp */
+const storeChoice = (store: StoreRef, detail: string): Choice<StoreRef> =>
+  nameChoice(store.name, detail, {
+    id: store.id,
+    slug: store.slug,
+    name: store.name,
+  });
 
 /** the error when a stamp holds none of a kind of resource */
 const noneInStamp =
@@ -37,12 +35,19 @@ const noneInStamp =
   (values: StampValues): string =>
     `Project ${values.project.slug} has no ${plural} in ${values.stamp}.`;
 
-/** one of the project's databases in the stamp, by slug */
+/** the error when a stamp holds no resource of a kind with the given name */
+const notInStamp =
+  (noun: string) =>
+  (named: string, values: StampValues): string =>
+    `Project ${values.project.slug} has no ${noun} named "${named}" in ${values.stamp}.`;
+
+/** one of the project's databases in the stamp, by name */
 export const DATABASE = defineInput({
   name: "database",
   noun: "database",
   question: "Which database?",
   needs: [ORG, PROJECT, PROJECT_STAMP],
+  byName: true,
   choices: async ({ api, values }) =>
     (
       await listAll(
@@ -50,42 +55,18 @@ export const DATABASE = defineInput({
         "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/databases",
         { params: { path: stampParams(values) } },
       )
-    ).map((database) =>
-      textChoice(database.slug, storeLabel(database, database.engine)),
-    ),
+    ).map((database) => storeChoice(database, database.engine)),
+  notFound: notInStamp("database"),
   none: noneInStamp("databases"),
 });
 
-/** one of the project's databases in the stamp, by slug, name or id, looked up for its id */
-export const DATABASE_REF = defineInput({
-  name: "database",
-  noun: "database",
-  question: "Which database?",
-  needs: [ORG, PROJECT, PROJECT_STAMP],
-  lookUp: true,
-  choices: async ({ api, values }): Promise<Choice<StoreRef>[]> =>
-    (
-      await listAll(
-        api,
-        "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/databases",
-        { params: { path: stampParams(values) } },
-      )
-    ).map((database) => ({
-      value: database.slug,
-      label: storeLabel(database, database.engine),
-      data: { id: database.id, slug: database.slug, name: database.name },
-    })),
-  matches: namesStore,
-  notFound: (named) => `There is no database ${named} in this project.`,
-  none: noneInStamp("databases"),
-});
-
-/** one of the project's key-value stores in the stamp, by slug */
+/** one of the project's key-value stores in the stamp, by name */
 export const KV_STORE = defineInput({
   name: "store",
   noun: "key-value store",
   question: "Which key-value store?",
   needs: [ORG, PROJECT, PROJECT_STAMP],
+  byName: true,
   choices: async ({ api, values }) =>
     (
       await listAll(
@@ -93,54 +74,26 @@ export const KV_STORE = defineInput({
         "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/kv-stores",
         { params: { path: stampParams(values) } },
       )
-    ).map((store) => textChoice(store.slug, storeLabel(store, store.mode))),
+    ).map((store) => storeChoice(store, store.mode)),
+  notFound: notInStamp("key-value store"),
   none: noneInStamp("key-value stores"),
 });
 
-/** one of the project's key-value stores in the stamp, by slug, name or id, looked up for its id */
-export const KV_STORE_REF = defineInput({
-  name: "store",
-  noun: "key-value store",
-  question: "Which key-value store?",
-  needs: [ORG, PROJECT, PROJECT_STAMP],
-  lookUp: true,
-  choices: async ({ api, values }): Promise<Choice<StoreRef>[]> =>
-    (
-      await listAll(
-        api,
-        "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/kv-stores",
-        { params: { path: stampParams(values) } },
-      )
-    ).map((store) => ({
-      value: store.slug,
-      label: storeLabel(store, store.mode),
-      data: { id: store.id, slug: store.slug, name: store.name },
-    })),
-  matches: namesStore,
-  notFound: (named) => `There is no key-value store ${named} in this project.`,
-  none: noneInStamp("key-value stores"),
-});
-
-/** one of the project's disks or shared storage in the stamp, by slug, name or id, looked up for its id */
-export const VOLUME_REF = defineInput({
+/** one of the project's disks or shared storage in the stamp, by name */
+export const VOLUME = defineInput({
   name: "volume",
   noun: "volume",
   question: "Which disk or shared storage?",
   needs: [ORG, PROJECT, PROJECT_STAMP],
-  lookUp: true,
-  choices: async ({ api, values }): Promise<Choice<StoreRef>[]> =>
+  byName: true,
+  choices: async ({ api, values }) =>
     expectStatus(
       await api.GET(
         "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/volumes",
         { params: { path: stampParams(values) } },
       ),
       200,
-    ).map((volume) => ({
-      value: volume.slug,
-      label: storeLabel(volume, `${volume.sizeGiB} GB`),
-      data: { id: volume.id, slug: volume.slug, name: volume.name },
-    })),
-  matches: namesStore,
-  notFound: (named) => `There is no volume ${named} in this project.`,
+    ).map((volume) => storeChoice(volume, `${volume.sizeGiB} GB`)),
+  notFound: notInStamp("volume"),
   none: noneInStamp("disks or shared storage"),
 });

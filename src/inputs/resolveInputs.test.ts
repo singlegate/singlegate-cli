@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import type { Api } from "../api/client";
 import { CliError, EXIT } from "../errors";
-import { textChoice } from "./choice";
+import { nameChoice, textChoice } from "./choice";
 import { fixedChoices } from "./fixedChoices";
 import { defineInput, type AnyInput } from "./input";
 import { resolveInputs, type InputSession } from "./resolveInputs";
@@ -88,6 +88,157 @@ function orderedSpecs(organizations: string[], linked?: string) {
   });
   return { fetched, ORG, PROJECT, WORKLOAD };
 }
+
+/** a workload picked by name, as the stamp's list returns it: a random slug, and a name unique in the stamp */
+function namedWorkload(
+  workloads: { slug: string; name: string }[] = [
+    { slug: "k3x9a2m", name: "Web" },
+    { slug: "p7q1r5t", name: "billing api" },
+  ],
+) {
+  return defineInput({
+    name: "workload",
+    noun: "workload",
+    question: "Which workload?",
+    needs: [],
+    byName: true,
+    choices: () =>
+      Promise.resolve(
+        workloads.map((workload) =>
+          nameChoice(workload.name, "service", workload),
+        ),
+      ),
+    notFound: (named) => `There is no workload named "${named}" in staging.`,
+  });
+}
+
+/** whether a rejection is a CLI error with this exit code and exactly this message */
+const cliError = (exitCode: number, message: string) => (error: unknown) => {
+  assert.ok(error instanceof CliError);
+  assert.equal(error.message, message);
+  assert.equal(error.exitCode, exitCode);
+  return true;
+};
+
+describe("resolveInputs, for an input picked by name", () => {
+  it("finds the resource a name means and hands the command its data", async () => {
+    const { session } = sessionOf({ workload: "Web" });
+    const { workload } = await resolveInputs(session, [namedWorkload()]);
+    assert.deepEqual(workload, { slug: "k3x9a2m", name: "Web" });
+    assert.equal(session.resolved[0].text, "Web");
+  });
+
+  it("matches a name whatever its case, and goes on with the name as it is stored", async () => {
+    const { session } = sessionOf({ workload: "BILLING API" });
+    const { workload } = await resolveInputs(session, [namedWorkload()]);
+    assert.equal(workload.slug, "p7q1r5t");
+    assert.equal(session.resolved[0].text, "billing api");
+  });
+
+  it("refuses a name nothing has, a slug included, and lists the names there are", async () => {
+    for (const named of ["worker", "k3x9a2m"]) {
+      await assert.rejects(
+        resolveInputs(sessionOf({ workload: named }).session, [
+          namedWorkload(),
+        ]),
+        cliError(
+          EXIT.notFound,
+          `There is no workload named "${named}" in staging. A workload is picked by its name, in any case, not by its slug: Web, billing api.`,
+        ),
+      );
+    }
+  });
+
+  it("lists only the first names of many, and counts the rest", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      slug: `slug${index}`,
+      name: `w${index}`,
+    }));
+    await assert.rejects(
+      resolveInputs(sessionOf({ workload: "web" }).session, [
+        namedWorkload(many),
+      ]),
+      (error: unknown) =>
+        error instanceof CliError &&
+        error.message.endsWith(
+          ": w0, w1, w2, w3, w4, w5, w6, w7, w8, w9 and 2 more.",
+        ),
+    );
+  });
+
+  it("says so when there is nothing to name", async () => {
+    await assert.rejects(
+      resolveInputs(sessionOf({ workload: "web" }).session, [
+        namedWorkload([]),
+      ]),
+      cliError(
+        EXIT.notFound,
+        'There is no workload named "web" in staging. A workload is picked by its name, in any case, not by its slug; there is none yet.',
+      ),
+    );
+  });
+
+  it("refuses a name two resources share rather than take the first", async () => {
+    const twins = namedWorkload([
+      { slug: "aaa1111", name: "web" },
+      { slug: "bbb2222", name: "Web" },
+    ]);
+    await assert.rejects(
+      resolveInputs(sessionOf({ workload: "web" }).session, [twins]),
+      cliError(
+        EXIT.usage,
+        'More than one workload is named "web" (web (service); Web (service)), so the name picks none. Rename one first.',
+      ),
+    );
+  });
+
+  it("asks with the names, and names the choices when nobody can be asked", async () => {
+    const { session, asked } = sessionOf({}, { answers: ["billing api"] });
+    const { workload } = await resolveInputs(session, [namedWorkload()]);
+    assert.equal(workload.slug, "p7q1r5t");
+    assert.deepEqual(asked[0].choices, ["Web", "billing api"]);
+    assert.deepEqual(sourcesOf(session), ["workload:asked"]);
+    await assert.rejects(
+      resolveInputs(sessionOf({}).session, [namedWorkload()]),
+      usageError("Which workload? Pass --workload (Web, billing api)."),
+    );
+  });
+
+  it("looks up each value of a repeatable flag, given or chosen", async () => {
+    const TEAMS = defineInput({
+      name: "teams",
+      flag: "team",
+      noun: "team",
+      question: "Which teams?",
+      needs: [],
+      many: true,
+      byName: true,
+      choices: () =>
+        Promise.resolve([
+          { value: "Core", label: "Core", data: "c0r3abc" },
+          { value: "Growth", label: "Growth", data: "gr0wth1" },
+        ]),
+    });
+    const typed = sessionOf({ team: ["growth", "CORE"] });
+    assert.deepEqual((await resolveInputs(typed.session, [TEAMS])).teams, [
+      "gr0wth1",
+      "c0r3abc",
+    ]);
+    assert.deepEqual(typed.session.resolved[0].text, ["Growth", "Core"]);
+
+    const chosen = sessionOf({ team: [] }, { answers: [["Core"]] });
+    assert.deepEqual((await resolveInputs(chosen.session, [TEAMS])).teams, [
+      "c0r3abc",
+    ]);
+    await assert.rejects(
+      resolveInputs(sessionOf({ team: ["c0r3abc"] }).session, [TEAMS]),
+      cliError(
+        EXIT.notFound,
+        'There is no team named "c0r3abc". A team is picked by its name, in any case, not by its slug: Core, Growth.',
+      ),
+    );
+  });
+});
 
 describe("resolveInputs", () => {
   it("resolves what an input needs first, each once, and hands resolvers the earlier values", async () => {

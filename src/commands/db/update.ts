@@ -22,7 +22,7 @@ async function updateDatabase(
   opts: CommandOptions & IdentityUpdateFlags,
 ): Promise<void> {
   const { api } = inputs;
-  const { database: slug } = await inputs.resolve(DATABASE);
+  const { slug } = (await inputs.resolve(DATABASE)).database;
   const params = { ...(await stampTarget(inputs)), databaseSlug: slug };
   const current = expectStatus(
     await api.GET(

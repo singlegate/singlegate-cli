@@ -1,9 +1,8 @@
 import { CLOUD_PROVIDERS, PLATFORM_REGION_CODES } from "../constants/apiValues";
 import { expectStatus } from "../api/client";
-import { listAll } from "../api/listAll";
 import { listPrivateClouds, type PrivateCloud } from "../api/privateClouds";
-import { textChoice } from "./choice";
-import { ENVIRONMENT, ORG } from "./context";
+import { nameChoice, textChoice } from "./choice";
+import { ENVIRONMENT, ORG, teamChoices } from "./context";
 import { fixedChoices } from "./fixedChoices";
 import { defineInput, type Choice } from "./input";
 
@@ -76,42 +75,45 @@ export const ORG_STAMP = defineInput({
     `Organization ${values.org} has no stamp of its own yet; add one with \`singlegate stamps create\`.`,
 });
 
-/** one of the organization's private clouds, by slug, looked up for its id */
+/** one of the organization's private clouds, by name (unique in the organization), looked up for its id */
 export const PRIVATE_CLOUD = defineInput({
   name: "privateCloud",
   noun: "private cloud",
   question: "Which private cloud?",
   needs: [ORG],
-  lookUp: true,
+  byName: true,
   choices: async ({ api, values }): Promise<Choice<PrivateCloud>[]> =>
-    (await listPrivateClouds(api, values.org)).map((cloud) => ({
-      value: cloud.slug,
-      label: `${cloud.name} (${cloud.slug}, ${cloud.cloudProvider} ${cloud.region})`,
-      data: cloud,
-    })),
-  notFound: (named) =>
-    `The organization has no private cloud ${named}. List them with \`singlegate clouds\`.`,
+    (await listPrivateClouds(api, values.org)).map((cloud) =>
+      nameChoice(cloud.name, `${cloud.cloudProvider} ${cloud.region}`, cloud),
+    ),
+  notFound: (named, values) =>
+    `Organization ${values.org} has no private cloud named "${named}".`,
   none: (values) => `Organization ${values.org} has no private cloud yet.`,
 });
 
-/** one of the private clouds that serve a stamp, by slug */
+/** one of the private clouds that serve a stamp, by name; resolves to its slug */
 export const STAMP_PRIVATE_CLOUD = defineInput({
   name: "privateCloud",
   noun: "private cloud",
   question: "Which of the stamp's private clouds?",
   needs: [ORG, ORG_STAMP],
+  byName: true,
   choices: async ({ api, values }) =>
     expectStatus(
       await api.GET("/v1/organizations/{orgSlug}/stamps/{stampSlug}", {
         params: { path: { orgSlug: values.org, stampSlug: values.stamp } },
       }),
       200,
-    ).clusters.map((cloud) =>
-      textChoice(cloud.slug, `${cloud.name} (${cloud.slug})`),
-    ),
+    ).clusters.map((cloud) => ({
+      value: cloud.name,
+      label: cloud.name,
+      data: cloud.slug,
+    })),
+  notFound: (named, values) =>
+    `Stamp ${values.stamp} runs on no private cloud named "${named}".`,
 });
 
-/** the organization's teams a list is set to, by slug: each --team, or chosen */
+/** the organization's teams a list is set to, by name: each --team, or chosen; resolves to their slugs */
 export const TEAMS = defineInput({
   name: "teams",
   flag: "team",
@@ -119,11 +121,9 @@ export const TEAMS = defineInput({
   question: "Which teams?",
   needs: [ORG],
   many: true,
+  byName: true,
   otherWays: "or --no-team for none",
-  choices: async ({ api, values }) =>
-    (
-      await listAll(api, "/v1/organizations/{orgSlug}/teams", {
-        params: { path: { orgSlug: values.org } },
-      })
-    ).map((team) => textChoice(team.slug, `${team.name} (${team.slug})`)),
+  choices: ({ api, values }) => teamChoices(api, values.org),
+  notFound: (named, values) =>
+    `Organization ${values.org} has no team named "${named}".`,
 });

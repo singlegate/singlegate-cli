@@ -93,10 +93,10 @@ describe("an API refusal, in every output mode", () => {
   });
 
   for (const command of [
-    ["workloads", "deployments", "--workload", "web", ...STAMP],
+    ["workloads", "deployments", "web", ...STAMP],
     ["workloads", "info", "web", ...STAMP],
     ["workloads", ...STAMP],
-    ["workloads", "builds", "--workload", "web", ...STAMP],
+    ["workloads", "builds", "web", ...STAMP],
     ["environments", "--org", "acme"],
     ["regions", "--org", "acme"],
     ["stamps", "--org", "acme"],

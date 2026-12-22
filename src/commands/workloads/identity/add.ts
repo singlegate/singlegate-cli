@@ -1,11 +1,12 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../../inputs/shellQuote";
 import { WORKLOAD_IDENTITY_PROVIDERS } from "../../../constants/apiValues";
 import { expectStatus } from "../../../api/client";
 import { info, printJson } from "../../../output/print";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { fixedChoices } from "../../../inputs/fixedChoices";
 import { defineInput } from "../../../inputs/input";
-import { workloadTarget } from "../../../inputs/targets";
+import { workloadName, workloadTarget } from "../../../inputs/targets";
 import {
   runCommand,
   withWorkloadOptions,
@@ -46,8 +47,9 @@ async function add(
     printJson(created);
     return;
   }
+  const name = await workloadName(inputs);
   info(
-    `Added the ${created.name} identity to ${params.workloadSlug}. Its token reaches the workload on the next deploy; run \`singlegate workloads identity setup ${created.name} --workload ${params.workloadSlug}\` for the steps that make your cloud trust it.`,
+    `Added the ${created.name} identity to ${name}. Its token reaches the workload on the next deploy; run \`singlegate workloads identity setup ${created.name} --workload ${shellQuote(name)}\` for the steps that make your cloud trust it.`,
   );
 }
 

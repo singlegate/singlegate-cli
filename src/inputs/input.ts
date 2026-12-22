@@ -88,6 +88,12 @@ export interface InputSpec<
    * nothing is fetched (the API answers for a wrong one), so the spec's data must be the name: a string
    */
   lookUp?: boolean;
+  /**
+   * it is one of a set of resources picked by name, not by slug: its choices' values are their names. A given name
+   * is always looked up, matched whatever its case, and the run goes on with the name as it is stored. For resources
+   * whose slug is random and whose name is unique among the choices; an unknown name is an error listing the names
+   */
+  byName?: boolean;
   /** how to give it without a question, after the flag, e.g. "or run `singlegate projects link`" */
   otherWays?: string;
   /**
@@ -99,7 +105,7 @@ export interface InputSpec<
   ) => string | undefined | Promise<string | undefined>;
   /** fetches its options; left out, it is free text */
   choices?: (context: ResolverContext<Needs>) => Promise<Choice<Data>[]>;
-  /** whether a choice is the one a given name means; the choice's value when left out */
+  /** whether a choice is the one a given name means; left out, its value (whatever its case when `byName`) */
   matches?: (choice: Choice<Data>, named: string) => boolean;
   /** the error when there is nothing to choose from */
   none?: (values: InputValues<Needs>) => string;

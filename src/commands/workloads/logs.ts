@@ -1,10 +1,15 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../inputs/shellQuote";
 import { REPLICA_STATUS_LABELS } from "../../constants/labels";
 import { LOG_FOLLOW_MAX_MINUTES } from "../../constants/logs";
 import type { ApiResponseBody } from "../../api/types";
 import { expectStatus, type Api } from "../../api/client";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget, type WorkloadTarget } from "../../inputs/targets";
+import {
+  workloadName,
+  workloadTarget,
+  type WorkloadTarget,
+} from "../../inputs/targets";
 import { CliError } from "../../errors";
 import { info, printJson, printTable } from "../../output/print";
 import {
@@ -115,7 +120,7 @@ async function showLogs(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   // a followed log stays open, so the command that needs no question is printed now
   inputs.printCommand();
   if (opts.replicas) {
@@ -155,7 +160,7 @@ async function showLogs(
 
   if (page.replicaGone) {
     info(
-      `Replica ${page.replica} is gone. Run \`singlegate workloads logs ${slug} --replicas\` to see the workload's replicas now.`,
+      `Replica ${page.replica} is gone. Run \`singlegate workloads logs ${shellQuote(name)} --replicas\` to see the workload's replicas now.`,
     );
   } else if (follow && page.stopped) {
     info(

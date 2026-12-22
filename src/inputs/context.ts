@@ -4,7 +4,7 @@ import { readDefaultOrg } from "../config/store";
 import { OWN_CLOUD_NAME, PLATFORM_CLOUD_NAME } from "../constants/inputs";
 import { findProjectLink } from "../context/projectLink";
 import { runEnvironment } from "../environment/runEnvironment";
-import { textChoice } from "./choice";
+import { nameChoice, textChoice } from "./choice";
 import { defineInput, type Choice } from "./input";
 import { projectParams, type ProjectRef } from "./projectParams";
 
@@ -26,18 +26,28 @@ export const ORG = defineInput({
     ),
 });
 
-/** one of the organization's teams, for what is created under a team */
+/** the organization's teams as choices picked by name (unique in the organization), each resolving to its slug */
+export async function teamChoices(
+  api: Api,
+  orgSlug: string,
+): Promise<Choice<string>[]> {
+  return (
+    await listAll(api, "/v1/organizations/{orgSlug}/teams", {
+      params: { path: { orgSlug } },
+    })
+  ).map((team) => ({ value: team.name, label: team.name, data: team.slug }));
+}
+
+/** one of the organization's teams, by name, for what is created under a team; resolves to its slug */
 export const TEAM = defineInput({
   name: "team",
   noun: "team",
   question: "Which team?",
   needs: [ORG],
-  choices: async ({ api, values }) =>
-    (
-      await listAll(api, "/v1/organizations/{orgSlug}/teams", {
-        params: { path: { orgSlug: values.org } },
-      })
-    ).map((team) => textChoice(team.slug, `${team.name} (${team.slug})`)),
+  byName: true,
+  choices: ({ api, values }) => teamChoices(api, values.org),
+  notFound: (named, values) =>
+    `Organization ${values.org} has no team named "${named}".`,
 });
 
 /**
@@ -210,16 +220,23 @@ export const ENVIRONMENT = defineInput({
     ),
 });
 
+/** a workload as commands need it: its slug for the API's paths, its name for messages and printed commands */
+export interface WorkloadRef {
+  slug: string;
+  name: string;
+}
+
 /**
- * the workload a command acts on, by slug, in the stamp PROJECT_STAMP picks. A workload belongs to one stamp, and a
- * same-named workload in another stamp is another workload, so its stamp is never guessed from the slug
+ * the workload a command acts on, by name, in the stamp PROJECT_STAMP picks. A name is unique in its stamp, and a
+ * same-named workload in another stamp is another workload, so the stamp is resolved first and never guessed
  */
 export const WORKLOAD = defineInput({
   name: "workload",
   noun: "workload",
   question: "Which workload?",
   needs: [ORG, PROJECT, PROJECT_STAMP],
-  choices: async ({ api, values }) =>
+  byName: true,
+  choices: async ({ api, values }): Promise<Choice<WorkloadRef>[]> =>
     (
       await listAll(
         api,
@@ -231,11 +248,13 @@ export const WORKLOAD = defineInput({
         },
       )
     ).map((workload) =>
-      textChoice(
-        workload.slug,
-        `${workload.name} (${workload.slug}, ${workload.workloadType})`,
-      ),
+      nameChoice(workload.name, workload.workloadType, {
+        slug: workload.slug,
+        name: workload.name,
+      }),
     ),
+  notFound: (named, values) =>
+    `There is no workload named "${named}" in ${values.stamp}.`,
   none: (values) =>
     `Project ${values.project.slug} has no workload in ${values.stamp} yet.`,
 });

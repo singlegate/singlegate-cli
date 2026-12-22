@@ -2,7 +2,7 @@ import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import { info, printJson, printList } from "../../output/print";
 import type { CommandInputs } from "../../inputs/commandInputs";
-import { workloadTarget } from "../../inputs/targets";
+import { workloadName, workloadTarget } from "../../inputs/targets";
 import {
   runCommand,
   withWorkloadOptions,
@@ -31,7 +31,7 @@ async function listEffective(
     printJson(effective);
     return;
   }
-  info(`${params.workloadSlug} in ${effective.stamp.slug}:`);
+  info(`${await workloadName(inputs)} in ${effective.stamp.slug}:`);
   printList(
     effective.variables,
     false,

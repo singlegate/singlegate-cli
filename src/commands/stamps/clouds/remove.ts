@@ -65,7 +65,7 @@ export function register(parent: Command): Command {
       )
       .option("--org <slug>", "organization")
       .option(
-        "--private-cloud <slug>",
+        "--private-cloud <name>",
         "the private cloud to take out of the stamp (`singlegate stamps` lists them)",
       ),
   ).action((stamp: string | undefined, _opts, cmd: Command) =>

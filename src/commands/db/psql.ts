@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { shellQuote } from "../../inputs/shellQuote";
 import { spawn } from "node:child_process";
 import { clientInvocation } from "../../broker/signIn";
 import type { CommandInputs } from "../../inputs/commandInputs";
@@ -15,7 +16,7 @@ async function runDatabaseClient(
   inputs: CommandInputs,
   opts: SessionOptions,
 ): Promise<void> {
-  const { slug, database, opened } = await openSession(inputs, opts);
+  const { database, opened } = await openSession(inputs, opts);
   const invocation = clientInvocation({
     engine: database.engine,
     port: opened.listener.port,
@@ -36,7 +37,7 @@ async function runDatabaseClient(
       reject(
         error.code === "ENOENT"
           ? new CliError(
-              `${invocation.command} is not installed. Install it, or use \`singlegate db connect ${slug}\` with another client.`,
+              `${invocation.command} is not installed. Install it, or use \`singlegate db connect ${shellQuote(database.name)}\` with another client.`,
             )
           : error,
       );

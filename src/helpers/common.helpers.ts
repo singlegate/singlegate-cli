@@ -131,7 +131,7 @@ export const optionalInt = (value: string | undefined, flag: string) =>
 
 /** adds --workload and the options that pick its stamp */
 export function withWorkloadOptions(command: Command): Command {
-  return withStampOptions(command.option("--workload <slug>", "workload"));
+  return withStampOptions(command.option("--workload <name>", "the workload"));
 }
 
 /** options of a command that writes: --idempotency-key, besides the shared ones */
@@ -393,13 +393,13 @@ export function connectionVariablesErrorRows(resource: {
 
 /**
  * which workloads receive a database's or KV store's variables, for its `info`: the stamp's workloads by
- * slug (its services, workers, scheduled jobs and server-rendered frontends), or that none does
+ * name (its services, workers, scheduled jobs and server-rendered frontends), or that none does
  */
 export function variableConsumersText(
-  workloads: readonly { slug: string }[],
+  workloads: readonly { name: string }[],
 ): string {
   if (workloads.length === 0) return NO_VARIABLE_CONSUMERS;
-  return workloads.map((workload) => workload.slug).join(", ");
+  return workloads.map((workload) => workload.name).join(", ");
 }
 
 /** the names of the private clouds that serve a stamp, the first it was created on first */

@@ -4,5 +4,7 @@ import type { Command } from "commander";
 export function register(parent: Command): Command {
   return parent
     .command("workloads")
-    .description("The project's workloads, per stamp");
+    .description(
+      "The project's workloads, per stamp; a command takes a workload by its name",
+    );
 }

@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import { expectStatus } from "../../../api/client";
 import type { CommandInputs } from "../../../inputs/commandInputs";
 import { defineInput } from "../../../inputs/input";
-import { workloadTarget } from "../../../inputs/targets";
+import { workloadName, workloadTarget } from "../../../inputs/targets";
 import { info, printJson } from "../../../output/print";
 import {
   runCommand,
@@ -35,7 +35,7 @@ async function addDomain(
 ): Promise<void> {
   const { api } = inputs;
   const params = await workloadTarget(inputs);
-  const slug = params.workloadSlug;
+  const name = await workloadName(inputs);
   const { hostname } = await inputs.resolve(HOSTNAME);
   const body = apiBody<"addWorkloadDomain">({
     hostname,
@@ -60,8 +60,8 @@ async function addDomain(
       key,
       opts,
       added
-        ? `Added ${domain.hostname} to ${slug} (${domain.status}).`
-        : `${domain.hostname} is already ${slug}'s (${domain.status}); nothing changed.`,
+        ? `Added ${domain.hostname} to ${name} (${domain.status}).`
+        : `${domain.hostname} is already ${name}'s (${domain.status}); nothing changed.`,
     );
     // another workload holds the hostname's registration: the TXT record alone proves it is yours, and moves it here
     if (domain.status === "pending" && domain.ownershipRecord) {

@@ -30,7 +30,7 @@ async function listStamps(
       environment: stamp.environment.slug,
       region: stamp.region.slug,
       cloud: stampCloudNames(stamp),
-      teams: stamp.teams.map((team) => team.slug).join(", "),
+      teams: stamp.teams.map((team) => team.name).join(", "),
     }),
     [
       ["slug", "stamp"],

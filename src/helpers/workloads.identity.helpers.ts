@@ -8,6 +8,7 @@ import { WORKLOAD_IDENTITY_PRESET_VARIABLE_NAMES } from "../constants/identityVa
 import { CliError, EXIT } from "../errors";
 import type { CommandOptions } from "./common.helpers";
 import { expectStatus, type Api } from "../api/client";
+import type { WorkloadRef } from "../inputs/context";
 import { projectParams } from "../inputs/projectParams";
 import type { WorkloadTarget } from "../inputs/targets";
 
@@ -190,7 +191,7 @@ export function withBuildFlags(command: Command): Command {
 /** the values an identity's resolver receives: the workload it belongs to */
 type WorkloadValues = Parameters<typeof projectParams>[0] & {
   stamp: string;
-  workload: string;
+  workload: WorkloadRef;
 };
 
 /** the workload's identities */
@@ -203,7 +204,7 @@ export async function workloadIdentities(api: Api, values: WorkloadValues) {
           path: {
             ...projectParams(values),
             stampSlug: values.stamp,
-            workloadSlug: values.workload,
+            workloadSlug: values.workload.slug,
           },
         },
       },
