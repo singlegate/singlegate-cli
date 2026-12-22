@@ -471,6 +471,8 @@ export function workloadCreateBody(
     branch: _branch,
     sourceByWorkloadType: _sourceByType,
     definitionByWorkloadType: _definitionByType,
+    // the time limit of a one-off run (`workloads run`), which a workload's own settings do not hold
+    runTimeoutSeconds: _runTimeoutSeconds,
     ...definition
   } = defaults;
   // the workload as the file and flags define it, which says whether it runs on machines

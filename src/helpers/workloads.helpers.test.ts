@@ -368,6 +368,7 @@ describe("workloadTypeDefaults", () => {
   const defaults = {
     buildTimeoutMinutes: 60,
     buildConcurrencyLimit: 1,
+    runTimeoutSeconds: 3600,
     size: {
       replicas: 1,
       cpuRequest: 250,
@@ -433,6 +434,7 @@ describe("workloadCreateBody", () => {
   const defaults = {
     buildTimeoutMinutes: 60,
     buildConcurrencyLimit: 1,
+    runTimeoutSeconds: 3600,
     size,
     branch: "main",
     sourceByWorkloadType: {
@@ -468,6 +470,23 @@ describe("workloadCreateBody", () => {
       ),
       { ...filledIn, name: "api", workloadType: "worker" },
     );
+  });
+
+  it("leaves out the defaults that are not a workload's settings, which the API would refuse", () => {
+    const body = workloadCreateBody(
+      defaults,
+      undefined,
+      { name: "api", workloadType: "worker" },
+      typeDefaults,
+    );
+    for (const field of [
+      "runTimeoutSeconds",
+      "size",
+      "sourceByWorkloadType",
+      "definitionByWorkloadType",
+    ]) {
+      assert.equal(field in body, false, field);
+    }
   });
 
   it("keeps a value the caller gives over the default", () => {
