@@ -22,9 +22,9 @@ describe("clientInvocation", () => {
     assert.match(invocation.args[0], /sslmode=require/);
   });
 
-  it("runs mysql with the cleartext plugin over TLS for MySQL engines", () => {
+  it("runs mysql with the cleartext plugin over TLS for MySQL", () => {
     const invocation = clientInvocation({
-      engine: "aurora-mysql",
+      engine: "mysql",
       port: 13306,
       dbName: "app",
       credentials,

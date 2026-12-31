@@ -27,7 +27,8 @@ async function listDeployments(
     Boolean(opts.json),
     (deployment) => ({
       id: deployment.id,
-      status: deployment.status,
+      // what it serves, once it is released; until then, where its run stands
+      status: deployment.serving ?? deployment.status,
       created: deployment.createdAt,
     }),
     [

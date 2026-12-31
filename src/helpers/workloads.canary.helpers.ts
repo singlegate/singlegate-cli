@@ -27,7 +27,7 @@ export async function settleCanary(
       { params: { path: params, query: { limit: DEPLOYMENTS_CONSIDERED } } },
     ),
     200,
-  ).data.find((deployment) => deployment.status === "canary");
+  ).data.find((deployment) => deployment.serving === "canary");
   if (!canary) {
     throw new CliError(
       `${name} has no canary release to ${action}.`,
@@ -54,8 +54,8 @@ export async function settleCanary(
       key,
       opts,
       action === "promote"
-        ? `Promoting canary ${canary.id} to all traffic (${settled.status}).`
-        : `Rolled back canary ${canary.id}; traffic returns to the active release (${settled.status}).`,
+        ? `Promoting canary ${canary.id} to all traffic (${settled.serving ?? settled.status}).`
+        : `Rolled back canary ${canary.id}; traffic returns to the active release (${settled.serving ?? settled.status}).`,
     );
   });
 }

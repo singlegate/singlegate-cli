@@ -4,9 +4,12 @@ import {
   BUILD_SIZES,
   type BuildSize,
   type MachineTier,
+  WORKLOAD_CONNECTIONS,
   WORKLOAD_TYPES,
+  type WorkloadConnections,
   type WorkloadType,
 } from "../constants/apiValues";
+import { LISTED_NAMES_LIMIT } from "../constants/inputs";
 import { expectStatus, type Api, type ApiResult } from "../api/client";
 import type { operations } from "../api/schema.gen";
 import { info } from "../output/print";
@@ -21,9 +24,15 @@ import {
 import type { ApiRequestBody, ApiResponseBody } from "../api/types";
 import { BUILD_NOT_DEPLOYED_MESSAGES } from "../constants/labels";
 import { listAll } from "../api/listAll";
-import type { WorkloadTarget } from "../inputs/targets";
+import type { StampTarget, WorkloadTarget } from "../inputs/targets";
 import { MACHINE_TIER_FLAG_HELP } from "../constants/machines";
 import { NO_CANARY } from "../constants/canaries";
+import {
+  WORKLOAD_DEFAULTS,
+  WORKLOAD_DEFINITION_DEFAULTS,
+  WORKLOAD_ENVIRONMENT_DEFAULTS,
+  WORKLOAD_SIZE_DEFAULTS,
+} from "../constants/workloads";
 
 /** seconds in each unit a duration may use */
 const UNIT_SECONDS: Record<string, number> = { s: 1, m: 60, h: 3600 };
@@ -316,16 +325,20 @@ export function buildDeployNote(build: WorkloadBuild): string {
       return "Deployed";
     case "not_deployed":
       return BUILD_NOT_DEPLOYED_MESSAGES[release.notDeployedReason];
-    case "pending":
-      return release.error
-        ? `Deploy failed, retrying: ${release.error}`
-        : "Waiting to deploy";
+    case "pending": {
+      // its release task says where it stands: failing or blocked with why, otherwise about to deploy
+      const task = release.tasks.at(0);
+      if (!task || task.state === "pending") return "Waiting to deploy";
+      const outcome =
+        task.state === "failing" ? "Deploy failed, retrying" : "Deploy waiting";
+      return task.error ? `${outcome}: ${task.error}` : outcome;
+    }
   }
 }
 
 /**
  * the machine tier a workload created from flags starts with: none for a static frontend, which runs on no machines,
- * and the defaults route's tier for every other workload. --machine-tier or the file's machineTier replaces it (the
+ * and the default tier for every other workload. --machine-tier or the file's machineTier replaces it (the
  * API refuses one the workload cannot take). The workload is read from a body, so its fields are checked rather than
  * trusted
  */
@@ -420,10 +433,69 @@ export const sourceOptions = (command: Command) =>
     )
     .option("--no-trigger", "build on no git event");
 
-/** what the CLI fills in for a new workload in a stamp, from the stamp's getWorkloadDefaults */
-export type WorkloadDefaults = ApiResponseBody<"getWorkloadDefaults", 200>;
+/** what of a stamp's environment decides a new workload's branch and automatic deploy, as the project's stamps list it */
+export interface NewWorkloadEnvironment {
+  /** deploys are manual there, so a new workload's automatic deploy starts off */
+  protected: boolean;
+  /** the branch offered to a new workload there; null when it suggests none */
+  suggestedBranch: string | null;
+}
 
-/** what a new workload of one type in the stamp starts from, as the stamp's defaults route gives it */
+/** what the CLI fills in for a new workload in a stamp and sends (newWorkloadDefaults) */
+export interface WorkloadDefaults {
+  buildTimeoutMinutes: number;
+  buildConcurrencyLimit: number;
+  buildSize: BuildSize;
+  size: {
+    cpuRequest: number;
+    memoryRequest: number;
+    replicas: number;
+    machineTier: MachineTier;
+  };
+  /** the branch it follows: the environment's suggestedBranch; null when it suggests none, and the person gives one */
+  branch: string | null;
+  /** its automatic deploy and triggers, by its type */
+  sourceByWorkloadType: Record<
+    WorkloadType,
+    Pick<WorkloadSourceInput, "autoDeploy" | "buildTriggers">
+  >;
+  /** its definition, by its type: the same in every stamp */
+  definitionByWorkloadType: typeof WORKLOAD_DEFINITION_DEFAULTS;
+}
+
+/**
+ * what the CLI fills in for a new workload in a stamp, from the stamp's environment, and sends: the build settings,
+ * size, the branch the environment suggests and, by type, the automatic deploy, triggers and definition (each the
+ * platform's default, held in constants/workloads). Automatic deploy starts off in a protected environment and where
+ * it suggests no branch, which the person then gives. The API requires each value and fills none in
+ */
+export function newWorkloadDefaults(
+  environment: NewWorkloadEnvironment,
+): WorkloadDefaults {
+  const autoDeployAllowed =
+    !environment.protected && environment.suggestedBranch !== null;
+  const source = (workloadType: WorkloadType) => {
+    const defaults = WORKLOAD_ENVIRONMENT_DEFAULTS[workloadType];
+    return {
+      autoDeploy: autoDeployAllowed && defaults.autoDeploy,
+      buildTriggers: defaults.buildTriggers.map((trigger) => ({ ...trigger })),
+    };
+  };
+  return {
+    ...WORKLOAD_DEFAULTS,
+    size: { ...WORKLOAD_SIZE_DEFAULTS },
+    branch: environment.suggestedBranch,
+    sourceByWorkloadType: {
+      service: source("service"),
+      worker: source("worker"),
+      cron: source("cron"),
+      frontend: source("frontend"),
+    },
+    definitionByWorkloadType: WORKLOAD_DEFINITION_DEFAULTS,
+  };
+}
+
+/** what a new workload of one type in the stamp starts from, as newWorkloadDefaults gives it */
 export interface WorkloadTypeDefaults {
   /** where it builds from and how, how it receives its variables, and its type's own settings */
   definition: WorkloadDefaults["definitionByWorkloadType"][WorkloadType];
@@ -464,12 +536,11 @@ export function workloadTypeDefaults(
 }
 
 /**
- * a create's body: the stamp's defaults route's values (with its type's definition and how it is released:
+ * a create's body: the stamp's defaults (newWorkloadDefaults, with its type's definition and how it is released:
  * workloadTypeDefaults), then --file, then the flags that were set, each laid over the one before. From flags it
- * runs at the defaults route's size, on its machine tier (none for a static frontend), and releases to everyone at
+ * runs at the default size, on the default machine tier (none for a static frontend), and releases to everyone at
  * once (a canary policy is given in --file).
- * The API requires every value and fills none in, so the CLI sends the defaults it was given for whatever
- * the caller left out.
+ * The API requires every value and fills none in, so the CLI sends the defaults for whatever the caller left out.
  */
 export function workloadCreateBody(
   defaults: WorkloadDefaults,
@@ -482,25 +553,222 @@ export function workloadCreateBody(
     branch: _branch,
     sourceByWorkloadType: _sourceByType,
     definitionByWorkloadType: _definitionByType,
-    // the time limit of a one-off run (`workloads run`), which a workload's own settings do not hold
-    runTimeoutSeconds: _runTimeoutSeconds,
     ...definition
   } = defaults;
   // the workload as the file and flags define it, which says whether it runs on machines
   const given = mergeBody(file, flags);
+  // what it is, with its type's defaults: a frontend is static unless the file or a flag says otherwise
+  const defined: Record<string, unknown> = {
+    ...typeDefaults.definition,
+    ...given,
+  };
   return {
     ...definition,
     ...typeDefaults.definition,
     ...size,
-    machineTier: workloadMachineTier(given, size.machineTier),
+    machineTier: workloadMachineTier(defined, size.machineTier),
     ...NO_CANARY,
     ...typeDefaults.source,
     ...given,
   };
 }
 
+/** the prefix of a --connect entry that names one of the stamp's databases */
+const CONNECT_DATABASE_PREFIX = "database:";
+
+/** the prefix of a --connect entry that names one of the stamp's key-value stores */
+const CONNECT_KV_STORE_PREFIX = "kv:";
+
+/** --connections' help: each mode */
+const CONNECTIONS_HELP =
+  "which of its stamp's databases and key-value stores it receives the variables of and may reach: all, none, " +
+  "or specific (those --connect names)";
+
+/** --connect's help */
+const CONNECT_HELP =
+  `one of its stamp's databases (${CONNECT_DATABASE_PREFIX}<name>) or key-value stores ` +
+  `(${CONNECT_KV_STORE_PREFIX}<name>) it connects to (repeatable; replaces the list, and means --connections specific)`;
+
+/** what --connections and --connect gave, as commander parses them */
+export interface WorkloadConnectionFlags {
+  connections?: string;
+  connect?: string[];
+}
+
+/** a resource a workload connects to, as the API takes and returns it */
+export type ConnectedResource =
+  | { resource: "database"; databaseId: string }
+  | { resource: "kv_store"; kvStoreId: string };
+
+/** one --connect entry: which kind of resource, and its name in the stamp */
+interface ConnectEntry {
+  resource: ConnectedResource["resource"];
+  name: string;
+}
+
+/** a database or store of the stamp, as its list gives it */
+interface NamedResource {
+  id: string;
+  name: string;
+}
+
+/** --connections and --connect, which `workloads create` and `update` take */
+export const connectionOptions = (command: Command) =>
+  command
+    .option("--connections <mode>", CONNECTIONS_HELP)
+    .option("--connect <resource>", CONNECT_HELP, collect);
+
+/** the --connections value, or undefined when it was not given */
+function parseConnections(
+  value: string | undefined,
+): WorkloadConnections | undefined {
+  if (value === undefined) return undefined;
+  const mode = WORKLOAD_CONNECTIONS.find(
+    (candidate) => candidate === value.trim(),
+  );
+  if (!mode) {
+    throw new CliError(
+      `--connections must be one of ${WORKLOAD_CONNECTIONS.join(", ")}.`,
+      EXIT.usage,
+    );
+  }
+  return mode;
+}
+
+/** a --connect entry: `database:<name>` or `kv:<name>` */
+function parseConnectEntry(value: string): ConnectEntry {
+  const entry = value.trim();
+  const kinds = [
+    { prefix: CONNECT_DATABASE_PREFIX, resource: "database" as const },
+    { prefix: CONNECT_KV_STORE_PREFIX, resource: "kv_store" as const },
+  ];
+  for (const { prefix, resource } of kinds) {
+    if (entry.startsWith(prefix) && entry.length > prefix.length) {
+      return { resource, name: entry.slice(prefix.length) };
+    }
+  }
+  throw new CliError(
+    `--connect ${value}: give ${CONNECT_DATABASE_PREFIX}<name> or ${CONNECT_KV_STORE_PREFIX}<name>.`,
+    EXIT.usage,
+  );
+}
+
+/** the id of the stamp's database or store the entry names, or an error naming what is there */
+function findNamed(
+  entry: ConnectEntry,
+  resources: readonly NamedResource[],
+  stampSlug: string,
+): string {
+  const found = resources.find(
+    (resource) => resource.name.toLowerCase() === entry.name.toLowerCase(),
+  );
+  if (found) return found.id;
+  const kind = entry.resource === "database" ? "database" : "key-value store";
+  const names = resources.map((resource) => resource.name);
+  const more = names.length - LISTED_NAMES_LIMIT;
+  const shown = names.slice(0, LISTED_NAMES_LIMIT).join(", ") || "none";
+  throw new CliError(
+    `There is no ${kind} named ${entry.name} in ${stampSlug} (its ${kind}s: ${shown}${more > 0 ? ` and ${more} more` : ""}).`,
+    EXIT.notFound,
+  );
+}
+
+/**
+ * the body fields --connections and --connect give: the mode, and with --connect the list of the stamp's databases
+ * and stores by id, found by name among those the stamp lists. --connect means `specific`; with `all` or `none` it
+ * is refused. Neither flag gives nothing, and the body keeps what --file or the defaults say
+ */
+export async function workloadConnectionChanges(
+  api: Api,
+  stamp: StampTarget,
+  flags: WorkloadConnectionFlags,
+): Promise<Record<string, unknown>> {
+  const connections = parseConnections(flags.connections);
+  if (!flags.connect?.length) {
+    return connections === undefined ? {} : { connections };
+  }
+  if (connections !== undefined && connections !== "specific") {
+    throw new CliError(
+      `--connect lists what a workload connects to only with --connections specific, not ${connections}.`,
+      EXIT.usage,
+    );
+  }
+  const entries = flags.connect.map(parseConnectEntry);
+  const path = {
+    orgSlug: stamp.orgSlug,
+    teamSlug: stamp.teamSlug,
+    projectSlug: stamp.projectSlug,
+    stampSlug: stamp.stampSlug,
+  };
+  const databases = entries.some((entry) => entry.resource === "database")
+    ? await listAll(
+        api,
+        "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/databases",
+        { params: { path } },
+      )
+    : [];
+  const stores = entries.some((entry) => entry.resource === "kv_store")
+    ? await listAll(
+        api,
+        "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/kv-stores",
+        { params: { path } },
+      )
+    : [];
+  const connectedResources: ConnectedResource[] = entries.map((entry) =>
+    entry.resource === "database"
+      ? {
+          resource: "database",
+          databaseId: findNamed(entry, databases, stamp.stampSlug),
+        }
+      : {
+          resource: "kv_store",
+          kvStoreId: findNamed(entry, stores, stamp.stampSlug),
+        },
+  );
+  return { connections: "specific", connectedResources };
+}
+
+/** how a workload's connections read, for `workloads info` and the line an update prints */
+const CONNECTIONS_LINES: Record<WorkloadConnections, string> = {
+  all: "connects to all of its stamp's databases and key-value stores",
+  none: "connects to none of its stamp's databases and key-value stores",
+  specific: "connects only to the databases and key-value stores it lists",
+};
+
+/** what an update's line says of a change to its connections */
+export function connectionsChangedLine(workload: {
+  connections: WorkloadConnections;
+  tasks: readonly { task: string }[];
+}): string {
+  // a scheduled job, and a workload that already had the value, are owed no restart
+  const applied = workload.tasks.some(({ task }) => task === "restart_workload")
+    ? "its replicas are being restarted"
+    : "from its next start";
+  return `it ${CONNECTIONS_LINES[workload.connections]}: ${applied}`;
+}
+
+/**
+ * the resources a `specific` workload connects to, by name: each database's and store's name from the stamp's lists,
+ * or its id should neither list hold it
+ */
+export function connectedResourceNames(
+  connected: readonly ConnectedResource[],
+  databases: readonly NamedResource[],
+  stores: readonly NamedResource[],
+): string[] {
+  return connected.map((entry) => {
+    if (entry.resource === "database") {
+      const name = databases.find((db) => db.id === entry.databaseId)?.name;
+      return `${CONNECT_DATABASE_PREFIX}${name ?? entry.databaseId}`;
+    }
+    const name = stores.find((store) => store.id === entry.kvStoreId)?.name;
+    return `${CONNECT_KV_STORE_PREFIX}${name ?? entry.kvStoreId}`;
+  });
+}
+
 /** the flags `workloads update` takes: any of the workload's own settings */
-export interface WorkloadUpdateFlags extends WorkloadSourceFlags {
+export interface WorkloadUpdateFlags
+  extends WorkloadSourceFlags, WorkloadConnectionFlags {
   file?: string;
   name?: string;
   healthCheckPath?: string;
@@ -516,9 +784,13 @@ export interface WorkloadUpdateFlags extends WorkloadSourceFlags {
   machineTier?: string;
 }
 
-/** the settings `workloads update` changes: its flags laid over --file; nothing at all is refused */
+/**
+ * the settings `workloads update` changes: its flags laid over --file, with what --connections and --connect gave
+ * (workloadConnectionChanges); nothing at all is refused
+ */
 export function workloadUpdateBody(
   flags: WorkloadUpdateFlags,
+  connectionChanges: Record<string, unknown>,
 ): Record<string, unknown> {
   const body = mergeBody(flags.file, {
     name: flags.name,
@@ -533,6 +805,7 @@ export function workloadUpdateBody(
     cpuRequest: optionalInt(flags.cpu, "--cpu"),
     memoryRequest: optionalInt(flags.memory, "--memory"),
     machineTier: flags.machineTier,
+    ...connectionChanges,
     ...workloadSourceChanges(flags),
   });
   if (Object.keys(body).length === 0) {
@@ -569,6 +842,12 @@ const NAME_SETTING = "name";
 /** the setting that moves its replicas onto other machines */
 const MACHINE_TIER_SETTING = "machineTier";
 
+/** the settings of which of its stamp's databases and stores it connects to, which apply from a restart */
+const CONNECTION_SETTINGS: readonly string[] = [
+  "connections",
+  "connectedResources",
+];
+
 /** what an update changed of the workload's builds, from its next build */
 function buildsChangedLine(
   workload: { buildSize: BuildSize },
@@ -593,9 +872,9 @@ function joinEffects(effects: string[]): string {
 }
 
 /**
- * what an update did: the health check and size apply to running replicas now, a machine tier moves them, build
- * settings apply from the next build, the pre-deploy command from the next deployment, and the source from the next
- * push or tag
+ * what an update did: the health check and size apply to running replicas now, a machine tier moves them, new
+ * connections restart them, build settings apply from the next build, the pre-deploy command from the next
+ * deployment, and the source from the next push or tag
  */
 export function workloadUpdatedLine(
   workload: {
@@ -603,7 +882,8 @@ export function workloadUpdatedLine(
     slug: string;
     buildSize: BuildSize;
     machineTier: string | null;
-    needsPodPlacement: boolean;
+    connections: WorkloadConnections;
+    tasks: readonly { task: string }[];
   },
   changed: Record<string, unknown>,
 ): string {
@@ -613,6 +893,7 @@ export function workloadUpdatedLine(
     ...SOURCE_SETTINGS,
     PRE_DEPLOY_SETTING,
     MACHINE_TIER_SETTING,
+    ...CONNECTION_SETTINGS,
     NAME_SETTING,
   ];
   const effects: string[] = [];
@@ -622,10 +903,16 @@ export function workloadUpdatedLine(
   if (keys.some((key) => !special.includes(key))) {
     effects.push("its replicas pick up the change now");
   }
-  if (keys.includes(MACHINE_TIER_SETTING) && workload.needsPodPlacement) {
+  if (
+    keys.includes(MACHINE_TIER_SETTING) &&
+    workload.tasks.some(({ task }) => task === "place_workload_pods")
+  ) {
     effects.push(
       `its replicas are being moved onto ${workload.machineTier} machines`,
     );
+  }
+  if (keys.some((key) => CONNECTION_SETTINGS.includes(key))) {
+    effects.push(connectionsChangedLine(workload));
   }
   if (keys.some((key) => BUILD_SETTINGS.includes(key))) {
     effects.push(buildsChangedLine(workload, changed));

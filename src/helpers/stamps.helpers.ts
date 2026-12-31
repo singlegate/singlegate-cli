@@ -1,4 +1,36 @@
 import { CliError, EXIT } from "../errors";
+import type { ApiResponseBody } from "../api/types";
+import type { NewWorkloadEnvironment } from "./workloads.helpers";
+
+/** the stamps a project may use, the organization's own and Singlegate's, as listProjectStamps returns them */
+export type ProjectStampLists = ApiResponseBody<"listProjectStamps", 200>;
+
+/**
+ * what of the stamp's environment a new workload starts from: whether it is protected, and its suggested branch. It
+ * comes with the project's own stamp list, which a token limited to the project reaches. A stamp the project may not
+ * use, or one whose environment the organization lacks, is an error naming it
+ */
+export function stampProjectEnvironment(
+  lists: ProjectStampLists,
+  stampSlug: string,
+): NewWorkloadEnvironment {
+  const stamp = [...lists.organization, ...lists.platform].find(
+    (candidate) => candidate.slug === stampSlug,
+  );
+  if (!stamp) {
+    throw new CliError(
+      `Stamp ${stampSlug} is not one the project may use; see \`singlegate stamps available\`.`,
+      EXIT.notFound,
+    );
+  }
+  if (stamp.projectEnvironment === null) {
+    throw new CliError(
+      `Your organization has no environment ${stamp.environment.slug}, which stamp ${stampSlug} needs.`,
+      EXIT.failure,
+    );
+  }
+  return stamp.projectEnvironment;
+}
 
 /** what copyProjectStamp's body names for each source workload: the branch its copy follows */
 export type CopyBranches = Record<string, { branch: string }>;

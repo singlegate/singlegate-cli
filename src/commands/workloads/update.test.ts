@@ -16,7 +16,7 @@ async function bodyFor(argv: string[]): Promise<Record<string, unknown>> {
   const update = registerUpdate(workloads);
   let body: Record<string, unknown> | undefined;
   update.action((_slug: string, _opts, cmd: Command) => {
-    body = workloadUpdateBody(cmd.optsWithGlobals<WorkloadUpdateFlags>());
+    body = workloadUpdateBody(cmd.optsWithGlobals<WorkloadUpdateFlags>(), {});
   });
   await program.parseAsync(["workloads", ...argv], { from: "user" });
   assert.ok(body, `${argv[0]} ran workloads update`);

@@ -13,11 +13,11 @@ import {
   type WriteOptions,
 } from "../../helpers/common.helpers";
 import { newOrganizationBody } from "../../helpers/orgs.helpers";
+import { ORGANIZATION_DEFAULTS } from "../../constants/organizations";
 
 /** what `orgs create` takes */
 type CreateOrganizationOptions = WriteOptions & {
   team?: string;
-  preset?: string;
 };
 
 /** a new organization's name */
@@ -29,8 +29,8 @@ const ORGANIZATION_NAME = defineInput({
 });
 
 /**
- * creates an organization owned by the caller with its first team, named by --team, and the environments of
- * --preset; what is left out comes from the platform's defaults for a new organization
+ * creates an organization owned by the caller with its first team, named by --team or Main; the API makes the
+ * environments every organization starts with
  */
 async function createOrganization(
   inputs: CommandInputs,
@@ -38,13 +38,7 @@ async function createOrganization(
 ): Promise<void> {
   const { api } = inputs;
   const { name } = await inputs.resolve(ORGANIZATION_NAME);
-  const defaults = expectStatus(
-    await api.GET("/v1/organization-defaults"),
-    200,
-  );
-  const body = apiBody<"createOrganization">(
-    newOrganizationBody(name, defaults, opts),
-  );
+  const body = apiBody<"createOrganization">(newOrganizationBody(name, opts));
   await withIdempotencyKey(opts, async (key) => {
     const organization = expectStatus(
       await sendWrite(key, (request) =>
@@ -56,7 +50,7 @@ async function createOrganization(
       organization,
       key,
       opts,
-      `Created ${organization.name} (${organization.slug}), with team ${body.firstTeamName} and environments ${body.environments.map((environment) => environment.slug).join(", ")}. Make it the default with \`singlegate orgs switch ${organization.slug}\`.`,
+      `Created ${organization.name} (${organization.slug}), with team ${body.firstTeamName}; \`singlegate environments\` lists its environments. Make it the default with \`singlegate orgs switch ${organization.slug}\`.`,
     );
   });
 }
@@ -67,15 +61,11 @@ export function register(parent: Command): Command {
     parent
       .command("create [name]")
       .description(
-        "Create an organization you own with its first team, with the platform's default team name and environments unless given",
+        "Create an organization you own with its first team and the environments every organization starts with",
       )
       .option(
         "--team <name>",
-        "the first team's name (default: the platform's)",
-      )
-      .option(
-        "--preset <id>",
-        "the environments to start with (default: the platform's default preset)",
+        `the first team's name (default: ${ORGANIZATION_DEFAULTS.firstTeamName})`,
       ),
   ).action((name: string | undefined, _opts, cmd: Command) =>
     runCommand(cmd, { name }, createOrganization),

@@ -69,9 +69,6 @@ export function workloadRunsApi(ended: WorkloadRun) {
         body: lastPage([{ slug: "w1", name: "web", workloadType: "service" }]),
       };
     }
-    if (route.endsWith("/workload-defaults")) {
-      return { status: 200, body: { runTimeoutSeconds: 3600 } };
-    }
     if (method === "POST" && route === RUNS_PATH) {
       return { status: 201, body: workloadRun() };
     }

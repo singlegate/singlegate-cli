@@ -1,4 +1,4 @@
-import type { DatabaseEngine } from "../constants/apiValues";
+import type { ExistingDatabaseEngine } from "../constants/apiValues";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
@@ -9,15 +9,15 @@ export interface SignInCredentials {
 }
 
 export interface SignInTarget {
-  engine: DatabaseEngine;
+  engine: ExistingDatabaseEngine;
   port: number;
   dbName: string;
   credentials: SignInCredentials;
 }
 
 /** whether the engine speaks the PostgreSQL protocol (psql), rather than MySQL's */
-export const isPostgres = (engine: DatabaseEngine) =>
-  engine === "postgres" || engine === "aurora-postgresql";
+export const isPostgres = (engine: ExistingDatabaseEngine) =>
+  engine === "postgres";
 
 /** a shell-safe single-quoted argument */
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;

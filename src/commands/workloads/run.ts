@@ -1,7 +1,11 @@
 import type { Command } from "commander";
 import { expectStatus } from "../../api/client";
 import { INTERRUPTED_EXIT } from "../../constants/inputs";
-import { RUN_REASON_HELP, RUN_TIMEOUT_HELP } from "../../constants/runs";
+import {
+  DEFAULT_RUN_TIMEOUT_SECONDS,
+  RUN_REASON_HELP,
+  RUN_TIMEOUT_HELP,
+} from "../../constants/runs";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { workloadName, workloadTarget } from "../../inputs/targets";
 import { info } from "../../output/print";
@@ -53,19 +57,8 @@ async function run(
   inputs.printCommand();
   const { api } = inputs;
 
-  // the API requires the time limit and fills none in: what --timeout does not give is the defaults route's
-  let timeoutSeconds = givenTimeout;
-  if (timeoutSeconds === undefined) {
-    const { workloadSlug: _workloadSlug, ...stampParams } = params;
-    const defaults = expectStatus(
-      await api.GET(
-        "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workload-defaults",
-        { params: { path: stampParams } },
-      ),
-      200,
-    );
-    timeoutSeconds = defaults.runTimeoutSeconds;
-  }
+  // the API requires the time limit and fills none in: what --timeout does not give is the CLI's default
+  const timeoutSeconds = givenTimeout ?? DEFAULT_RUN_TIMEOUT_SECONDS;
   const body = { command, timeoutSeconds, reason };
 
   // assigned by the write below, which either returns the run or throws

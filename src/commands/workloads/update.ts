@@ -23,6 +23,8 @@ import {
   type WorkloadUpdateFlags,
   sizeOptions,
   sourceOptions,
+  connectionOptions,
+  workloadConnectionChanges,
 } from "../../helpers/workloads.helpers";
 
 type UpdateWorkloadOptions = BodyOptions & WorkloadUpdateFlags;
@@ -33,9 +35,14 @@ async function updateWorkload(
   opts: UpdateWorkloadOptions,
 ): Promise<void> {
   if (await printedSchema(opts, "updateWorkload")) return;
-  const body = apiBody<"updateWorkload">(workloadUpdateBody(opts));
   const { api } = inputs;
   const params = await workloadTarget(inputs);
+  const body = apiBody<"updateWorkload">(
+    workloadUpdateBody(
+      opts,
+      await workloadConnectionChanges(api, params, opts),
+    ),
+  );
   await withIdempotencyKey(opts, async (key) => {
     const workload = expectStatus(
       await sendWrite(key, (request) =>
@@ -55,38 +62,40 @@ export function register(parent: Command): Command {
   return withKeyOption(
     withBodyOptions(
       withStampOptions(
-        sourceOptions(
-          sizeOptions(
-            parent
-              .command("update [workload]")
-              .description(
-                "Change the workload's settings: name, health check, build, pre-deploy, size, machines, branch, auto deploy, triggers",
-              )
-              .option(
-                "--name <name>",
-                "its new name, unique in its stamp; changes nothing that runs",
-              )
-              .option(
-                "--health-check-path <path>",
-                "HTTP path of its health check",
-              )
-              .option("--build-size <size>", BUILD_SIZE_HELP, parseBuildSize)
-              .option(
-                "--root-directory <dir>",
-                "directory in the repository to build, from its next build",
-              )
-              .option(
-                "--dockerfile-path <path>",
-                "its Dockerfile, relative to the root directory, from its next build",
-              )
-              .option(
-                "--pre-deploy-command <command>",
-                "shell command run in the new image before each deployment",
-              )
-              .option(
-                "--no-pre-deploy-command",
-                "run nothing before a deployment",
-              ),
+        connectionOptions(
+          sourceOptions(
+            sizeOptions(
+              parent
+                .command("update [workload]")
+                .description(
+                  "Change the workload's settings: name, health check, build, pre-deploy, size, machines, connections, branch, auto deploy, triggers",
+                )
+                .option(
+                  "--name <name>",
+                  "its new name, unique in its stamp; changes nothing that runs",
+                )
+                .option(
+                  "--health-check-path <path>",
+                  "HTTP path of its health check",
+                )
+                .option("--build-size <size>", BUILD_SIZE_HELP, parseBuildSize)
+                .option(
+                  "--root-directory <dir>",
+                  "directory in the repository to build, from its next build",
+                )
+                .option(
+                  "--dockerfile-path <path>",
+                  "its Dockerfile, relative to the root directory, from its next build",
+                )
+                .option(
+                  "--pre-deploy-command <command>",
+                  "shell command run in the new image before each deployment",
+                )
+                .option(
+                  "--no-pre-deploy-command",
+                  "run nothing before a deployment",
+                ),
+            ),
           ),
         ),
       ),
@@ -95,8 +104,10 @@ export function register(parent: Command): Command {
     .addHelpText(
       "after",
       "\nA size applies to its replicas at once and a new machine tier moves them within moments, with no new\n" +
-        "release; build settings apply from its next build, and the branch, auto deploy and triggers from the next\n" +
-        "push or tag. No other stamp's workload changes.",
+        "release. New connections restart its replicas; --connect replaces the whole list and is refused with\n" +
+        "--connections all or none. Build settings apply from its next build, and the branch, auto deploy and\n" +
+        "triggers from the next push or tag. No other stamp's workload changes. For example:\n" +
+        "  singlegate workloads update web --connect database:orders --connect kv:sessions",
     )
     .action((workload: string | undefined, _opts, cmd: Command) =>
       runCommand(cmd, { workload }, updateWorkload),
