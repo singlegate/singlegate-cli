@@ -603,6 +603,32 @@ describe("workloadCreateBody", () => {
     );
   });
 
+  it("sends a static frontend no port, which the API refuses on one, and a server-rendered one the default port", () => {
+    const frontend = workloadTypeDefaults(defaults, "frontend");
+    const body = (flags: Record<string, unknown>) =>
+      workloadCreateBody(defaults, undefined, flags, frontend);
+    for (const flags of [
+      { workloadType: "frontend" },
+      { workloadType: "frontend", renderMode: "static" },
+    ]) {
+      const created = body(flags);
+      assert.equal("port" in created, false);
+      assert.equal(created.renderMode, "static");
+      assert.equal(created.machineTier, null);
+      assert.equal(created.connections, "none");
+      assert.equal(created.healthCheckPath, null);
+    }
+    assert.equal(
+      body({ workloadType: "frontend", renderMode: "server" }).port,
+      WORKLOAD_DEFINITION_DEFAULTS.frontend.port,
+    );
+    // one the caller gives is sent as given, for the API to judge
+    assert.equal(
+      body({ workloadType: "frontend", renderMode: "static", port: 8080 }).port,
+      8080,
+    );
+  });
+
   it("puts it on --machine-tier's machines when given", () => {
     assert.equal(
       workloadCreateBody(

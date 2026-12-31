@@ -336,6 +336,16 @@ export function buildDeployNote(build: WorkloadBuild): string {
   }
 }
 
+/** a static frontend, served from the edge: it runs no server and no replicas. Read from a body, so checked */
+function isStaticFrontend(workload: {
+  workloadType?: unknown;
+  renderMode?: unknown;
+}): boolean {
+  return (
+    workload.workloadType === "frontend" && workload.renderMode === "static"
+  );
+}
+
 /**
  * the machine tier a workload created from flags starts with: none for a static frontend, which runs on no machines,
  * and the default tier for every other workload. --machine-tier or the file's machineTier replaces it (the
@@ -346,9 +356,7 @@ export function workloadMachineTier(
   workload: { workloadType?: unknown; renderMode?: unknown },
   defaultTier: MachineTier,
 ): MachineTier | null {
-  const staticFrontend =
-    workload.workloadType === "frontend" && workload.renderMode === "static";
-  return staticFrontend ? null : defaultTier;
+  return isStaticFrontend(workload) ? null : defaultTier;
 }
 
 /** how a workload is released, as a create or an update gives it: its branch, automatic deploy and build triggers */
@@ -539,7 +547,7 @@ export function workloadTypeDefaults(
  * a create's body: the stamp's defaults (newWorkloadDefaults, with its type's definition and how it is released:
  * workloadTypeDefaults), then --file, then the flags that were set, each laid over the one before. From flags it
  * runs at the default size, on the default machine tier (none for a static frontend), and releases to everyone at
- * once (a canary policy is given in --file).
+ * once (a canary policy is given in --file). A static frontend gets no default port, which only a server takes.
  * The API requires every value and fills none in, so the CLI sends the defaults for whatever the caller left out.
  */
 export function workloadCreateBody(
@@ -562,9 +570,16 @@ export function workloadCreateBody(
     ...typeDefaults.definition,
     ...given,
   };
+  // the frontend's default port is a server-rendered one's: a static frontend runs no server, and the API refuses a
+  // port on it. A port the file or a flag gives is still sent
+  const { port: _defaultPort, ...withoutPort }: Record<string, unknown> =
+    typeDefaults.definition;
+  const typeDefinition = isStaticFrontend(defined)
+    ? withoutPort
+    : typeDefaults.definition;
   return {
     ...definition,
-    ...typeDefaults.definition,
+    ...typeDefinition,
     ...size,
     machineTier: workloadMachineTier(defined, size.machineTier),
     ...NO_CANARY,
