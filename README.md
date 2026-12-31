@@ -39,6 +39,7 @@ singlegate environments update production --protected --deploy-access admins
 singlegate regions                                                                 # the organization's regions
 singlegate regions create us --cloud aws --location us-east                        # us-east itself is Singlegate's
 singlegate stamps available --project shop                                         # where a project may place workloads
+singlegate stamps outbound-addresses --project shop --stamp production.us-east     # the addresses its workloads call from
 singlegate clouds                                                                  # your private clouds
 singlegate stamps create --environment qa --region us --private-cloud <name>       # on one of them
 singlegate stamps clouds add qa.us --private-cloud <name>                          # more room
@@ -49,6 +50,11 @@ In a protected environment nothing deploys automatically: builds are made from g
 releases each one with `singlegate workloads deploy`. `--deploy-access` says who may deploy in an environment:
 `developers_and_admins` or `admins`. Without `--protected`, `environments create` makes an unprotected environment
 that developers and admins deploy to.
+
+`stamps outbound-addresses` prints the public IPv4 addresses and IPv6 ranges a project's workloads in a stamp call
+other services from, to give a partner for its allowlist. Every workload on that cloud shares them: on Singlegate's
+cloud, other customers' workloads call from them too. A cloud's addresses are recorded when it is set up; until then
+the command says so.
 
 ## Create a project
 

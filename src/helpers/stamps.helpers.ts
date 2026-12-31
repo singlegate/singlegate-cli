@@ -94,3 +94,17 @@ export function copyBranches(
   }
   return branches;
 }
+
+/** the public addresses a project's workloads in a stamp call other services from, as the API returns them */
+export type OutboundAddresses = ApiResponseBody<
+  "getProjectStampOutboundAddresses",
+  200
+>["outboundAddresses"];
+
+/** each outbound address on its own line, IPv4 addresses first, then the IPv6 ranges, each marked with its family */
+export function outboundAddressLines(addresses: OutboundAddresses): string[] {
+  return [
+    ...addresses.ipv4.map((address) => `IPv4  ${address}`),
+    ...addresses.ipv6.map((range) => `IPv6  ${range}`),
+  ];
+}
