@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { CliError } from "../errors";
 import type { ApiResult } from "../api/client";
 import { apiResult } from "../testing/apiResult";
-import { WORKLOAD_DEFINITION_DEFAULTS } from "../testing/workloadDefinitionDefaults";
+import { WORKLOAD_DEFINITION_DEFAULTS } from "../constants/workloads";
 import {
   parseDuration,
   parseBuildSize,
@@ -19,9 +19,11 @@ import {
   parseTriggerSpec,
   workloadSourceChanges,
   workloadTypeDefaults,
+  newWorkloadDefaults,
   workloadCreateBody,
   workloadUpdatedLine,
   workloadUpdateBody,
+  connectedResourceNames,
 } from "./workloads.helpers";
 
 describe("parseDuration", () => {
@@ -285,19 +287,30 @@ describe("buildDeployNote", () => {
     );
   });
 
-  it("says a deploy is owed, and why its last try failed", () => {
+  it("says a deploy is owed, and why its release task fails or waits", () => {
+    const releaseTask = (state: string, error: string | null) => ({
+      state: "pending",
+      tasks: [{ task: "release_build", state, error }],
+    });
     assert.equal(
-      buildDeployNote(buildWithRelease({ state: "pending", error: null })),
+      buildDeployNote(buildWithRelease({ state: "pending", tasks: [] })),
+      "Waiting to deploy",
+    );
+    assert.equal(
+      buildDeployNote(buildWithRelease(releaseTask("pending", null))),
       "Waiting to deploy",
     );
     assert.equal(
       buildDeployNote(
-        buildWithRelease({
-          state: "pending",
-          error: "the stamp's cloud is full",
-        }),
+        buildWithRelease(releaseTask("failing", "the stamp's cloud is full")),
       ),
       "Deploy failed, retrying: the stamp's cloud is full",
+    );
+    assert.equal(
+      buildDeployNote(
+        buildWithRelease(releaseTask("blocked", "another release runs")),
+      ),
+      "Deploy waiting: another release runs",
     );
   });
 });
@@ -376,7 +389,63 @@ describe("parseTriggerSpec", () => {
   });
 });
 
+describe("newWorkloadDefaults", () => {
+  const open = { protected: false, suggestedBranch: "main" };
+
+  it("fills in the platform's build settings and size, with medium builds", () => {
+    const defaults = newWorkloadDefaults(open);
+    assert.equal(defaults.buildSize, "medium");
+    assert.equal(defaults.buildTimeoutMinutes, 60);
+    assert.equal(defaults.buildConcurrencyLimit, 1);
+    assert.deepEqual(defaults.size, {
+      cpuRequest: 100,
+      memoryRequest: 256,
+      replicas: 1,
+      machineTier: "economy",
+    });
+    assert.equal(defaults.branch, "main");
+  });
+
+  it("connects a frontend to nothing, and every other type to all of its stamp's resources", () => {
+    const { definitionByWorkloadType } = newWorkloadDefaults(open);
+    assert.equal(definitionByWorkloadType.frontend.connections, "none");
+    for (const type of ["service", "worker", "cron"] as const) {
+      assert.equal(definitionByWorkloadType[type].connections, "all", type);
+    }
+  });
+
+  it("deploys by itself only where the environment is unprotected and suggests a branch", () => {
+    assert.equal(
+      newWorkloadDefaults(open).sourceByWorkloadType.service.autoDeploy,
+      true,
+    );
+    for (const environment of [
+      { protected: true, suggestedBranch: "main" },
+      { protected: false, suggestedBranch: null },
+    ]) {
+      const { sourceByWorkloadType } = newWorkloadDefaults(environment);
+      assert.equal(sourceByWorkloadType.service.autoDeploy, false);
+      assert.equal(sourceByWorkloadType.frontend.autoDeploy, false);
+    }
+  });
+
+  it("builds a frontend's pull requests too, and only pushes for the other types", () => {
+    const { sourceByWorkloadType } = newWorkloadDefaults(open);
+    assert.deepEqual(sourceByWorkloadType.frontend.buildTriggers, [
+      { event: "push", enabled: true },
+      { event: "pull_request", enabled: true },
+    ]);
+    assert.deepEqual(sourceByWorkloadType.worker.buildTriggers, [
+      { event: "push", enabled: true },
+    ]);
+  });
+});
+
 describe("workloadTypeDefaults", () => {
+  const defaults = newWorkloadDefaults({
+    protected: false,
+    suggestedBranch: "main",
+  });
   const pushOnly = {
     autoDeploy: true,
     buildTriggers: [{ event: "push" as const, enabled: true }],
@@ -387,25 +456,6 @@ describe("workloadTypeDefaults", () => {
       { event: "push" as const, enabled: true },
       { event: "pull_request" as const, enabled: true },
     ],
-  };
-  const defaults = {
-    buildTimeoutMinutes: 60,
-    buildConcurrencyLimit: 1,
-    runTimeoutSeconds: 3600,
-    size: {
-      replicas: 1,
-      cpuRequest: 250,
-      memoryRequest: 512,
-      machineTier: "economy" as const,
-    },
-    branch: "main" as string | null,
-    sourceByWorkloadType: {
-      service: pushOnly,
-      worker: pushOnly,
-      cron: pushOnly,
-      frontend: withPullRequests,
-    },
-    definitionByWorkloadType: WORKLOAD_DEFINITION_DEFAULTS,
   };
 
   it("picks the stamp's branch and the definition and settings of the workload's type", () => {
@@ -429,7 +479,10 @@ describe("workloadTypeDefaults", () => {
 
   it("never returns the defaults' triggers by reference", () => {
     const { source } = workloadTypeDefaults(defaults, "service");
-    assert.notEqual(source.buildTriggers, pushOnly.buildTriggers);
+    assert.notEqual(
+      source.buildTriggers,
+      defaults.sourceByWorkloadType.service.buildTriggers,
+    );
   });
 
   it("refuses a missing or unknown type, naming how to give it", () => {
@@ -444,55 +497,42 @@ describe("workloadTypeDefaults", () => {
 });
 
 describe("workloadCreateBody", () => {
-  const size = {
-    replicas: 1,
-    cpuRequest: 250,
-    memoryRequest: 512,
-    machineTier: "economy" as const,
-  };
-  const pushOnly = {
-    autoDeploy: true,
-    buildTriggers: [{ event: "push" as const, enabled: true }],
-  };
-  const defaults = {
-    buildTimeoutMinutes: 60,
-    buildConcurrencyLimit: 1,
-    runTimeoutSeconds: 3600,
-    size,
-    branch: "main",
-    sourceByWorkloadType: {
-      service: pushOnly,
-      worker: pushOnly,
-      cron: pushOnly,
-      frontend: pushOnly,
-    },
-    definitionByWorkloadType: WORKLOAD_DEFINITION_DEFAULTS,
-  };
+  const defaults = newWorkloadDefaults({
+    protected: false,
+    suggestedBranch: "main",
+  });
   /** a worker's defaults in the stamp, as workloadTypeDefaults picks them */
-  const typeDefaults = {
-    definition: WORKLOAD_DEFINITION_DEFAULTS.worker,
-    source: { branch: "main", ...pushOnly },
-  };
+  const typeDefaults = workloadTypeDefaults(defaults, "worker");
   /** what every body made from flags alone carries */
   const filledIn = {
     buildTimeoutMinutes: 60,
     buildConcurrencyLimit: 1,
+    buildSize: "medium",
     ...WORKLOAD_DEFINITION_DEFAULTS.worker,
-    ...size,
+    cpuRequest: 100,
+    memoryRequest: 256,
+    replicas: 1,
+    machineTier: "economy",
     canaryPolicy: null,
-    ...typeDefaults.source,
+    branch: "main",
+    autoDeploy: true,
+    buildTriggers: [{ event: "push", enabled: true }],
   };
 
-  it("fills in the defaults route's values and the stamp's source the caller left out", () => {
-    assert.deepEqual(
-      workloadCreateBody(
-        defaults,
-        undefined,
-        { name: "api", workloadType: "worker", repoId: undefined },
-        typeDefaults,
-      ),
-      { ...filledIn, name: "api", workloadType: "worker" },
+  it("fills in every default the API requires that the caller left out, connections and build size included", () => {
+    const body = workloadCreateBody(
+      defaults,
+      undefined,
+      { name: "api", workloadType: "worker", repoId: undefined },
+      typeDefaults,
     );
+    assert.deepEqual(body, {
+      ...filledIn,
+      name: "api",
+      workloadType: "worker",
+    });
+    assert.equal(body.connections, "all");
+    assert.equal(body.buildSize, "medium");
   });
 
   it("leaves out the defaults that are not a workload's settings, which the API would refuse", () => {
@@ -503,7 +543,6 @@ describe("workloadCreateBody", () => {
       typeDefaults,
     );
     for (const field of [
-      "runTimeoutSeconds",
       "size",
       "sourceByWorkloadType",
       "definitionByWorkloadType",
@@ -517,10 +556,23 @@ describe("workloadCreateBody", () => {
       workloadCreateBody(
         defaults,
         undefined,
-        { buildTimeoutMinutes: 90, replicas: 3, branch: "release" },
+        {
+          buildTimeoutMinutes: 90,
+          replicas: 3,
+          branch: "release",
+          buildSize: "large",
+          connections: "none",
+        },
         typeDefaults,
       ),
-      { ...filledIn, buildTimeoutMinutes: 90, replicas: 3, branch: "release" },
+      {
+        ...filledIn,
+        buildTimeoutMinutes: 90,
+        replicas: 3,
+        branch: "release",
+        buildSize: "large",
+        connections: "none",
+      },
     );
   });
 
@@ -538,6 +590,45 @@ describe("workloadCreateBody", () => {
     assert.equal(tier({ workloadType: "service" }), "economy");
   });
 
+  it("puts a frontend that gives no render mode on no machines, as its type's default is static", () => {
+    const frontend = workloadTypeDefaults(defaults, "frontend");
+    assert.equal(
+      workloadCreateBody(
+        defaults,
+        undefined,
+        { workloadType: "frontend" },
+        frontend,
+      ).machineTier,
+      null,
+    );
+  });
+
+  it("sends a static frontend no port, which the API refuses on one, and a server-rendered one the default port", () => {
+    const frontend = workloadTypeDefaults(defaults, "frontend");
+    const body = (flags: Record<string, unknown>) =>
+      workloadCreateBody(defaults, undefined, flags, frontend);
+    for (const flags of [
+      { workloadType: "frontend" },
+      { workloadType: "frontend", renderMode: "static" },
+    ]) {
+      const created = body(flags);
+      assert.equal("port" in created, false);
+      assert.equal(created.renderMode, "static");
+      assert.equal(created.machineTier, null);
+      assert.equal(created.connections, "none");
+      assert.equal(created.healthCheckPath, null);
+    }
+    assert.equal(
+      body({ workloadType: "frontend", renderMode: "server" }).port,
+      WORKLOAD_DEFINITION_DEFAULTS.frontend.port,
+    );
+    // one the caller gives is sent as given, for the API to judge
+    assert.equal(
+      body({ workloadType: "frontend", renderMode: "static", port: 8080 }).port,
+      8080,
+    );
+  });
+
   it("puts it on --machine-tier's machines when given", () => {
     assert.equal(
       workloadCreateBody(
@@ -553,14 +644,14 @@ describe("workloadCreateBody", () => {
 
 describe("workloadUpdateBody", () => {
   it("names the definition settings its flags change", () => {
-    assert.deepEqual(workloadUpdateBody({ healthCheckPath: "/healthz" }), {
+    assert.deepEqual(workloadUpdateBody({ healthCheckPath: "/healthz" }, {}), {
       healthCheckPath: "/healthz",
     });
   });
 
   it("refuses an update that changes nothing, as a usage error", () => {
     assert.throws(
-      () => workloadUpdateBody({}),
+      () => workloadUpdateBody({}, {}),
       (error: unknown) =>
         error instanceof CliError &&
         error.exitCode === 2 &&
@@ -570,11 +661,14 @@ describe("workloadUpdateBody", () => {
 
   it("takes the root directory, Dockerfile path and pre-deploy command", () => {
     assert.deepEqual(
-      workloadUpdateBody({
-        rootDirectory: "services/search",
-        dockerfilePath: "docker/Dockerfile",
-        preDeployCommand: "npm run migrate",
-      }),
+      workloadUpdateBody(
+        {
+          rootDirectory: "services/search",
+          dockerfilePath: "docker/Dockerfile",
+          preDeployCommand: "npm run migrate",
+        },
+        {},
+      ),
       {
         rootDirectory: "services/search",
         dockerfilePath: "docker/Dockerfile",
@@ -584,31 +678,45 @@ describe("workloadUpdateBody", () => {
   });
 
   it("sends null for --no-pre-deploy-command, which removes the stage", () => {
-    assert.deepEqual(workloadUpdateBody({ preDeployCommand: false }), {
+    assert.deepEqual(workloadUpdateBody({ preDeployCommand: false }, {}), {
       preDeployCommand: null,
     });
   });
 
+  it("lays what --connections and --connect gave over the flags", () => {
+    const connected = {
+      connections: "specific",
+      connectedResources: [{ resource: "database", databaseId: "db-1" }],
+    };
+    assert.deepEqual(workloadUpdateBody({}, connected), connected);
+    assert.deepEqual(workloadUpdateBody({}, { connections: "none" }), {
+      connections: "none",
+    });
+  });
+
   it("takes a build size", () => {
-    assert.deepEqual(workloadUpdateBody({ buildSize: "large" }), {
+    assert.deepEqual(workloadUpdateBody({ buildSize: "large" }, {}), {
       buildSize: "large",
     });
   });
 
   it("takes the size and the machine tier", () => {
     assert.deepEqual(
-      workloadUpdateBody({
-        replicas: "3",
-        memory: "512",
-        machineTier: "standard",
-      }),
+      workloadUpdateBody(
+        {
+          replicas: "3",
+          memory: "512",
+          machineTier: "standard",
+        },
+        {},
+      ),
       { replicas: 3, memoryRequest: 512, machineTier: "standard" },
     );
   });
 
   it("refuses a replica count that is not a whole number", () => {
     assert.throws(
-      () => workloadUpdateBody({ replicas: "two" }),
+      () => workloadUpdateBody({ replicas: "two" }, {}),
       (error: unknown) =>
         error instanceof CliError && /--replicas/.test(error.message),
     );
@@ -616,11 +724,14 @@ describe("workloadUpdateBody", () => {
 
   it("takes the branch, automatic deploy and triggers, and turns them off", () => {
     assert.deepEqual(
-      workloadUpdateBody({
-        branch: "main",
-        autoDeploy: true,
-        trigger: ["push"],
-      }),
+      workloadUpdateBody(
+        {
+          branch: "main",
+          autoDeploy: true,
+          trigger: ["push"],
+        },
+        {},
+      ),
       {
         branch: "main",
         autoDeploy: true,
@@ -628,7 +739,7 @@ describe("workloadUpdateBody", () => {
       },
     );
     assert.deepEqual(
-      workloadUpdateBody({ autoDeploy: false, trigger: false }),
+      workloadUpdateBody({ autoDeploy: false, trigger: false }, {}),
       { autoDeploy: false, buildTriggers: [] },
     );
   });
@@ -640,7 +751,8 @@ describe("workloadUpdatedLine", () => {
     slug: "web",
     buildSize: "medium" as const,
     machineTier: "economy",
-    needsPodPlacement: false,
+    connections: "all" as const,
+    tasks: [] as { task: string }[],
   };
 
   it("says a health check applies to replicas now and a build size from the next build", () => {
@@ -698,7 +810,11 @@ describe("workloadUpdatedLine", () => {
     );
     assert.equal(
       workloadUpdatedLine(
-        { ...workload, machineTier: "standard", needsPodPlacement: true },
+        {
+          ...workload,
+          machineTier: "standard",
+          tasks: [{ task: "place_workload_pods" }],
+        },
         { machineTier: "standard" },
       ),
       "Updated web; its replicas are being moved onto standard machines.",
@@ -716,10 +832,47 @@ describe("workloadUpdatedLine", () => {
     );
   });
 
+  it("says new connections restart the replicas, or apply from the next start where none is owed", () => {
+    assert.equal(
+      workloadUpdatedLine(
+        {
+          ...workload,
+          connections: "specific",
+          tasks: [{ task: "restart_workload" }],
+        },
+        { connections: "specific", connectedResources: [] },
+      ),
+      "Updated web; it connects only to the databases and key-value stores it lists: its replicas are being restarted.",
+    );
+    assert.equal(
+      workloadUpdatedLine(
+        { ...workload, connections: "none" },
+        { connections: "none" },
+      ),
+      "Updated web; it connects to none of its stamp's databases and key-value stores: from its next start.",
+    );
+  });
+
   it("says a rename changes nothing that runs, and not that replicas pick it up", () => {
     assert.equal(
       workloadUpdatedLine(workload, { name: "Web API" }),
       "Updated web; it is now named Web API.",
+    );
+  });
+});
+
+describe("connectedResourceNames", () => {
+  it("names each database and store a specific workload connects to, as --connect takes them", () => {
+    assert.deepEqual(
+      connectedResourceNames(
+        [
+          { resource: "database", databaseId: "db-1" },
+          { resource: "kv_store", kvStoreId: "kv-1" },
+        ],
+        [{ id: "db-1", name: "orders" }],
+        [{ id: "kv-1", name: "sessions" }],
+      ),
+      ["database:orders", "kv:sessions"],
     );
   });
 });

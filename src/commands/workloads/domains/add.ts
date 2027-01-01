@@ -63,25 +63,23 @@ async function addDomain(
         ? `Added ${domain.hostname} to ${name} (${domain.status}).`
         : `${domain.hostname} is already ${name}'s (${domain.status}); nothing changed.`,
     );
-    // another workload holds the hostname's registration: the TXT record alone proves it is yours, and moves it here
-    if (domain.status === "pending" && domain.ownershipRecord) {
-      const record = domain.ownershipRecord;
-      info(
-        "Another workload claims this hostname. To prove it is yours, create:",
-      );
-      info(`  ${record.type} ${record.name} ${record.value}`);
+    // a site of the frontend's own domain for sites has no records: that domain's DNS serves it
+    if (!domain.records.length) {
       return;
     }
-    if (domain.status !== "active") {
-      // every record to publish, together: the TXT record is the proof of ownership, then the edge's
-      info("Create these DNS records:");
-      const records = [
-        ...(domain.ownershipRecord ? [domain.ownershipRecord] : []),
-        { type: "CNAME", name: domain.hostname, value: domain.cnameTarget },
-        ...(domain.edgeVerification ?? []),
-      ];
-      for (const record of records) {
-        info(`  ${record.type} ${record.name} ${record.value}`);
+    if (domain.status === "pending") {
+      info(
+        "This hostname is not this workload's yet: it was claimed elsewhere, or was just removed. Its records prove it is yours.",
+      );
+    }
+    // the same list from the first response on: where the hostname points (which also proves it is yours), and the
+    // record its certificate is issued and renewed through
+    info("Its DNS records:");
+    for (const record of domain.records) {
+      const status = record.required ? record.status : "no longer needed";
+      info(`  ${record.type} ${record.name} ${record.value} (${status})`);
+      if (record.detail) {
+        info(`    ${record.detail}`);
       }
     }
   });

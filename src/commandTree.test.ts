@@ -63,6 +63,7 @@ const TREE = [
   "stamps create",
   "stamps delete",
   "stamps list",
+  "stamps outbound-addresses",
   "stamps teams",
   "stamps clouds",
   "stamps clouds add",

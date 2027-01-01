@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 
 import { expectStatus } from "../../api/client";
+import { ENVIRONMENT_DEFAULTS } from "../../constants/organizations";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { ORG } from "../../inputs/context";
 import { defineInput } from "../../inputs/input";
@@ -27,7 +28,7 @@ const ENVIRONMENT_SLUG = defineInput({
 
 /**
  * adds an environment to the organization. --protected / --no-protected and --deploy-access say how it deploys;
- * what is left out comes from the platform's defaults for a new environment, never from the CLI
+ * what is left out is ENVIRONMENT_DEFAULTS' (unprotected, deployed by developers and admins), which the CLI sends
  */
 async function createEnvironment(
   inputs: CommandInputs,
@@ -35,17 +36,11 @@ async function createEnvironment(
 ): Promise<void> {
   const { api } = inputs;
   const { org: orgSlug, slug } = await inputs.resolve(ORG, ENVIRONMENT_SLUG);
-  let chosen = { protected: opts.protected, deployAccess: opts.deployAccess };
-  if (chosen.protected === undefined || chosen.deployAccess === undefined) {
-    const defaults = expectStatus(
-      await api.GET("/v1/organization-defaults"),
-      200,
-    );
-    chosen = {
-      protected: chosen.protected ?? defaults.environment.protected,
-      deployAccess: chosen.deployAccess ?? defaults.environment.deployAccess,
-    };
-  }
+  // the API requires both and fills neither in: what a flag does not give is ENVIRONMENT_DEFAULTS', sent as given
+  const chosen = {
+    protected: opts.protected ?? ENVIRONMENT_DEFAULTS.protected,
+    deployAccess: opts.deployAccess ?? ENVIRONMENT_DEFAULTS.deployAccess,
+  };
   const body = apiBody<"createEnvironment">({
     slug,
     ...chosen,

@@ -2,6 +2,7 @@ import type { Command } from "commander";
 
 import { DATABASE_ENGINES, DATABASE_SIZES } from "../../constants/apiValues";
 import { DATABASE_SIZE_DESCRIPTIONS } from "../../constants/labels";
+import { DATABASE_DEFAULTS } from "../../constants/databases";
 import { expectStatus } from "../../api/client";
 import { textChoice } from "../../inputs/choice";
 import type { CommandInputs } from "../../inputs/commandInputs";
@@ -22,7 +23,7 @@ import {
   withBodyOptions,
   provideFromFile,
 } from "../../helpers/common.helpers";
-import { withDefaultEnvPrefix } from "../../helpers/db.helpers";
+import { withDatabaseDefaults } from "../../helpers/db.helpers";
 
 /** a new database's name */
 const DATABASE_NAME = defineInput({
@@ -45,7 +46,7 @@ const DATABASE_ENGINE = defineInput({
 const DATABASE_ENGINE_VERSION = defineInput({
   name: "engineVersion",
   noun: "engine version",
-  question: "Which major version (e.g. 17 for postgres)?",
+  question: "Which major version (e.g. 18 for postgres)?",
   needs: [],
 });
 
@@ -72,11 +73,11 @@ const DATABASE_DB_NAME = defineInput({
   needs: [],
 });
 
-/** a new database's master username */
-const DATABASE_MASTER_USERNAME = defineInput({
-  name: "masterUsername",
-  noun: "master username",
-  question: "Which master username?",
+/** a new database's application role, which owns the database inside it */
+const DATABASE_USERNAME = defineInput({
+  name: "username",
+  noun: "username",
+  question: "Which username should the application connect as?",
   needs: [],
 });
 
@@ -87,13 +88,13 @@ interface CreateDatabaseOptions extends BodyOptions {
   engineVersion?: string;
   size?: string;
   dbName?: string;
-  masterUsername?: string;
+  username?: string;
 }
 
 /**
  * creates a database in a stamp from its API body (--file), with --name, --env-prefix, --engine,
- * --engine-version and --size laid over it. Without a prefix, the API's default from getDatabaseDefaults is
- * used, as the console fills it in
+ * --engine-version and --size laid over it. What neither gives is DATABASE_DEFAULTS' (no prefix, 20 GB, standard
+ * machines, a week of backups, deletion protection on), which the CLI sends as the console does
  */
 async function createDatabase(
   inputs: CommandInputs,
@@ -108,25 +109,19 @@ async function createDatabase(
     { input: DATABASE_ENGINE_VERSION, bodyField: "engineVersion" },
     { input: DATABASE_SIZE, bodyField: "size" },
     { input: DATABASE_DB_NAME, bodyField: "dbName" },
-    { input: DATABASE_MASTER_USERNAME, bodyField: "masterUsername" },
+    { input: DATABASE_USERNAME, bodyField: "username" },
   ]);
-  const { name, engine, engineVersion, size, dbName, masterUsername } =
+  const { name, engine, engineVersion, size, dbName, username } =
     await inputs.resolve(
       DATABASE_NAME,
       DATABASE_ENGINE,
       DATABASE_ENGINE_VERSION,
       DATABASE_SIZE,
       DATABASE_DB_NAME,
-      DATABASE_MASTER_USERNAME,
+      DATABASE_USERNAME,
     );
-  const defaults = expectStatus(
-    await api.GET("/v1/organizations/{orgSlug}/database-defaults", {
-      params: { path: { orgSlug: project.orgSlug } },
-    }),
-    200,
-  );
   const body = apiBody<"createDatabase">(
-    withDefaultEnvPrefix(
+    withDatabaseDefaults(
       mergeBody(opts.file, {
         name,
         envPrefix: opts.envPrefix,
@@ -134,9 +129,8 @@ async function createDatabase(
         engineVersion,
         size,
         dbName,
-        masterUsername,
+        username,
       }),
-      defaults,
     ),
   );
   await withIdempotencyKey(opts, async (key) => {
@@ -179,7 +173,7 @@ export function register(parent: Command): Command {
           )
           .option(
             "--engine-version <major>",
-            "its major version, one the engine supports (see --print-schema), e.g. 17",
+            "its major version, one the engine supports (see --print-schema), e.g. 18",
           )
           .option(
             "--size <size>",
@@ -189,8 +183,17 @@ export function register(parent: Command): Command {
             "--db-name <name>",
             "the name of the database inside it, which its connection URL ends with",
           )
-          .option("--master-username <name>", "its master username"),
+          .option(
+            "--username <name>",
+            "the role the application connects as, which owns the database inside it",
+          ),
       ),
     ),
-  ).action((_opts, cmd: Command) => runCommand(cmd, {}, createDatabase));
+  )
+    .addHelpText(
+      "after",
+      `\nWhat neither --file nor a flag gives is sent as: no variable prefix, ${DATABASE_DEFAULTS.allocatedStorageGiB} GB of storage,\n` +
+        `${DATABASE_DEFAULTS.machineTier} machines, ${DATABASE_DEFAULTS.backupRetentionDays} days of backups and deletion protection on; --file sets any of them.`,
+    )
+    .action((_opts, cmd: Command) => runCommand(cmd, {}, createDatabase));
 }

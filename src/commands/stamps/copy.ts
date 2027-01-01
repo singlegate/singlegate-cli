@@ -10,7 +10,10 @@ import {
   withKeyOption,
   type WriteOptions,
 } from "../../helpers/common.helpers";
-import { copyBranches } from "../../helpers/stamps.helpers";
+import {
+  copyBranches,
+  stampProjectEnvironment,
+} from "../../helpers/stamps.helpers";
 
 import { expectStatus } from "../../api/client";
 import { listAll } from "../../api/listAll";
@@ -24,7 +27,7 @@ type CopyStampOptions = WriteOptions & { branch: string[] };
 /**
  * copies what the project has in one stamp into another it holds nothing in: its workloads, databases, key-value
  * stores and volumes, with their settings and variables. Each workload's copy follows its --branch, else the target's
- * suggested branch (its workload defaults); secret values are left missing until someone sets them
+ * suggested branch; secret values are left missing until someone sets them
  */
 async function copyStamp(
   inputs: CommandInputs,
@@ -36,22 +39,24 @@ async function copyStamp(
     COPY_SOURCE_STAMP,
     COPY_TARGET_STAMP,
   );
-  const [workloads, targetDefaults] = await Promise.all([
+  // the target's environment comes with the project's own stamp list, which a token limited to the project reaches
+  const [workloads, usableStamps] = await Promise.all([
     listAll(
       api,
       "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workloads",
       { params: { path: { ...project, stampSlug: source } } },
     ),
     api.GET(
-      "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workload-defaults",
-      { params: { path: { ...project, stampSlug: to } } },
+      "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps",
+      { params: { path: project } },
     ),
   ]);
   const body = apiBody<"copyProjectStamp">({
     targetStampSlug: to,
     workloads: copyBranches(
       workloads,
-      expectStatus(targetDefaults, 200).branch,
+      stampProjectEnvironment(expectStatus(usableStamps, 200), to)
+        .suggestedBranch,
       opts.branch,
     ),
   });

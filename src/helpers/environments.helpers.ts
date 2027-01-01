@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 import type { ApiResponseBody } from "../api/types";
 import { ENVIRONMENT_DEPLOY_ACCESS } from "../constants/apiValues";
+import { ENVIRONMENT_DEFAULTS } from "../constants/organizations";
 import { withKeyOption, type WriteOptions } from "./common.helpers";
 
 /** an organization's environment, as the API returns it */
@@ -51,10 +52,10 @@ export function withEnvironmentFields(
     ? "protect it: nothing deploys automatically there; a person deploys each build"
     : "protect it: nothing deploys automatically there (turned off on every workload in it); a person deploys each build";
   const unprotect = creating
-    ? "do not protect it: a workload may deploy automatically there (with neither flag: the platform's default)"
+    ? "do not protect it: a workload may deploy automatically there (the default)"
     : "do not protect it: a workload may deploy automatically there (none is turned back on)";
   const deployAccess = creating
-    ? `${DEPLOY_ACCESS_HELP} (default: the platform's)`
+    ? `${DEPLOY_ACCESS_HELP} (default: ${ENVIRONMENT_DEFAULTS.deployAccess})`
     : DEPLOY_ACCESS_HELP;
   return withKeyOption(
     command

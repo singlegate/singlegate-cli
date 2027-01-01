@@ -26,9 +26,12 @@ export const RUN_END_POLL_ATTEMPTS = 30;
 export const RUN_REASON_HELP =
   "why the command is run; kept with the run and the audit log. Required by Singlegate (asked for when not given)";
 
-/** The help of `workloads run`'s --timeout option. The default and the most are the API's, which names them when it refuses one. */
+/** a one-off run's time limit, in seconds, unless --timeout gives one: an hour, as the console fills it in */
+export const DEFAULT_RUN_TIMEOUT_SECONDS = 60 * 60;
+
+/** The help of `workloads run`'s --timeout option. The most is the API's, which names it when it refuses one. */
 export const RUN_TIMEOUT_HELP =
-  "the command's time limit, e.g. 90m, 2h or a number of seconds; at the limit it is stopped and the run fails (default: the API's)";
+  "the command's time limit, e.g. 90m, 2h or a number of seconds; at the limit it is stopped and the run fails (default: 1h)";
 
 /** the shape of a run's id (a UUID), by which a lone argument of `workloads runs info`, `logs` or `cancel` is told from a workload's name */
 export const RUN_ID_SHAPE =

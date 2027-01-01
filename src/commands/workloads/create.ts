@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 
-import { WORKLOAD_TYPES } from "../../constants/apiValues";
+import { BUILD_SIZES, WORKLOAD_TYPES } from "../../constants/apiValues";
 import { expectStatus } from "../../api/client";
 import type { CommandInputs } from "../../inputs/commandInputs";
 import { fixedChoices } from "../../inputs/fixedChoices";
@@ -23,13 +23,21 @@ import {
   provideFromFile,
 } from "../../helpers/common.helpers";
 import {
+  newWorkloadDefaults,
+  parseBuildSize,
   workloadCreateBody,
   workloadTypeDefaults,
   workloadSourceChanges,
   type WorkloadSourceFlags,
   sizeOptions,
   sourceOptions,
+  connectionOptions,
+  workloadConnectionChanges,
+  type WorkloadConnectionFlags,
 } from "../../helpers/workloads.helpers";
+import { stampProjectEnvironment } from "../../helpers/stamps.helpers";
+import type { BuildSize } from "../../constants/apiValues";
+import { DEFAULT_BUILD_SIZE } from "../../constants/workloads";
 
 /** a new workload's name */
 const WORKLOAD_NAME = defineInput({
@@ -50,7 +58,8 @@ const WORKLOAD_TYPE = defineInput({
 
 /** what `workloads create` takes */
 type CreateWorkloadOptions = BodyOptions &
-  WorkloadSourceFlags & {
+  WorkloadSourceFlags &
+  WorkloadConnectionFlags & {
     name?: string;
     type?: string;
     repo?: string;
@@ -59,11 +68,13 @@ type CreateWorkloadOptions = BodyOptions &
     cpu?: string;
     memory?: string;
     machineTier?: string;
+    /** already parsed by parseBuildSize */
+    buildSize?: BuildSize;
   };
 
 /**
  * creates a workload in the stamp from its API body (--file), with the flags laid over it, and for whatever neither
- * gives the stamp's defaults route's values, as the route returns them
+ * gives what a new workload starts with in the stamp's environment (newWorkloadDefaults), which the CLI sends
  */
 async function createWorkload(
   inputs: CommandInputs,
@@ -84,12 +95,20 @@ async function createWorkload(
     GIT_INSTALLATION,
     REPOSITORY,
   );
-  const defaults = expectStatus(
-    await api.GET(
-      "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps/{stampSlug}/workload-defaults",
-      { params: { path: params } },
+  // the stamp's environment decides the branch and whether it deploys by itself; the rest are the CLI's constants. It
+  // comes with the project's own stamp list, which a token limited to the project reaches
+  const { stampSlug, ...project } = params;
+  const defaults = newWorkloadDefaults(
+    stampProjectEnvironment(
+      expectStatus(
+        await api.GET(
+          "/v1/organizations/{orgSlug}/teams/{teamSlug}/projects/{projectSlug}/stamps",
+          { params: { path: project } },
+        ),
+        200,
+      ),
+      stampSlug,
     ),
-    200,
   );
   const flags = {
     name,
@@ -100,6 +119,8 @@ async function createWorkload(
     cpuRequest: optionalInt(opts.cpu, "--cpu"),
     memoryRequest: optionalInt(opts.memory, "--memory"),
     machineTier: opts.machineTier,
+    buildSize: opts.buildSize,
+    ...(await workloadConnectionChanges(api, params, opts)),
     ...workloadSourceChanges(opts),
   };
   const typeDefaults = workloadTypeDefaults(
@@ -136,26 +157,33 @@ export function register(parent: Command): Command {
   return withKeyOption(
     withBodyOptions(
       withStampOptions(
-        sourceOptions(
-          sizeOptions(
-            parent
-              .command("create")
-              .description(
-                "Create a workload in the stamp from its API body (see --print-schema)",
-              )
-              .option("--name <name>", "its name, unique within the stamp")
-              .option(
-                "--type <type>",
-                "service, worker, cron (a scheduled job) or frontend",
-              )
-              .option(
-                "--repo <id>",
-                "the git provider's id of the repository it is built from",
-              )
-              .option(
-                "--git-installation <id>",
-                "the organization's git installation that reaches the repository",
-              ),
+        connectionOptions(
+          sourceOptions(
+            sizeOptions(
+              parent
+                .command("create")
+                .description(
+                  "Create a workload in the stamp from its API body (see --print-schema)",
+                )
+                .option("--name <name>", "its name, unique within the stamp")
+                .option(
+                  "--type <type>",
+                  "service, worker, cron (a scheduled job) or frontend",
+                )
+                .option(
+                  "--repo <id>",
+                  "the git provider's id of the repository it is built from",
+                )
+                .option(
+                  "--git-installation <id>",
+                  "the organization's git installation that reaches the repository",
+                )
+                .option(
+                  "--build-size <size>",
+                  `how much memory its builds get: ${BUILD_SIZES.join(", ")} (default: ${DEFAULT_BUILD_SIZE})`,
+                  parseBuildSize,
+                ),
+            ),
           ),
         ),
       ),
@@ -163,11 +191,13 @@ export function register(parent: Command): Command {
   )
     .addHelpText(
       "after",
-      "\nWhat no flag or file gives comes from the API's defaults: the size and machine tier (none for a static\n" +
-        "frontend), and the stamp's environment's suggested branch with the default auto deploy and triggers. In a\n" +
-        "protected environment auto deploy starts off: a person deploys each build there. For example:\n" +
+      "\nWhat no flag or file gives is the platform's default: the size and machine tier (none for a static\n" +
+        `frontend), build size ${DEFAULT_BUILD_SIZE}, and the stamp's environment's suggested branch with the default auto\n` +
+        "deploy and triggers. In a protected environment auto deploy starts off: a person deploys each build there.\n" +
+        "A frontend connects to none of the stamp's databases and key-value stores unless --connections or --connect\n" +
+        "says so (a static one always to none); every other type connects to all of them. For example:\n" +
         "  singlegate workloads create --stamp staging.us-east --name web --type service \\\n" +
-        "    --repo <repo id> --git-installation <id> --branch release --trigger 'tag:v*'",
+        "    --repo <repo id> --git-installation <id> --branch release --trigger 'tag:v*' --connect database:orders",
     )
     .action((_opts, cmd: Command) => runCommand(cmd, {}, createWorkload));
 }

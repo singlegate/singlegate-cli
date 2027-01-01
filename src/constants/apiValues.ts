@@ -7,6 +7,7 @@ import {
   pathsV1OrganizationsOrgSlugRegionsPostRequestBodyContentApplicationJsonLocationValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugContributorsUserIdPutRequestBodyContentApplicationJsonRoleValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesDatabaseSlugAccessSessionsPostRequestBodyContentApplicationJsonRoleValues,
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesDatabaseSlugGetResponses200ContentApplicationJsonEngineValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesDatabaseSlugVariableConsumersGetResponses200ContentApplicationJsonWorkloadsWorkloadTypeValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesPostRequestBodyContentApplicationJsonEngineValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesPostRequestBodyContentApplicationJsonSizeValues,
@@ -19,6 +20,7 @@ import {
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugGetResponses200ContentApplicationJsonBuildTriggersEventValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugIdentitiesGetResponses200ContentApplicationJsonProviderValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugPatchRequestBodyContentApplicationJsonBuildSizeValues,
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugPatchRequestBodyContentApplicationJsonConnectionsValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugReplicasGetResponses200ContentApplicationJsonReplicasContainersStatusValues,
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugRunsWorkloadRunIdGetResponses200ContentApplicationJsonStatusValues,
 } from "../api/schema.gen";
@@ -52,6 +54,12 @@ export const BUILD_SIZES =
 /** one of BUILD_SIZES */
 export type BuildSize = (typeof BUILD_SIZES)[number];
 
+/** which of its stamp's databases and key-value stores a workload connects to: all, none, or those it lists */
+export const WORKLOAD_CONNECTIONS =
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugPatchRequestBodyContentApplicationJsonConnectionsValues;
+/** one of WORKLOAD_CONNECTIONS */
+export type WorkloadConnections = (typeof WORKLOAD_CONNECTIONS)[number];
+
 /** why a finished build was not deployed by itself */
 export const BUILD_NOT_DEPLOYED_REASONS =
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugWorkloadsWorkloadSlugBuildsGetResponses200ContentApplicationJsonDataReleaseAnyOf0OneOf2NotDeployedReasonValues;
@@ -83,6 +91,9 @@ export const TEAM_ROLES =
 /** who deploys in a protected environment */
 export const ENVIRONMENT_DEPLOY_ACCESS =
   pathsV1OrganizationsOrgSlugEnvironmentsPostRequestBodyContentApplicationJsonDeployAccessValues;
+/** one of ENVIRONMENT_DEPLOY_ACCESS */
+export type EnvironmentDeployAccess =
+  (typeof ENVIRONMENT_DEPLOY_ACCESS)[number];
 
 /** the cloud providers a region can be on */
 export const CLOUD_PROVIDERS =
@@ -92,11 +103,17 @@ export const CLOUD_PROVIDERS =
 export const PLATFORM_REGION_CODES =
   pathsV1OrganizationsOrgSlugRegionsPostRequestBodyContentApplicationJsonLocationValues;
 
-/** the database engines */
+/** the engines a new database can run */
 export const DATABASE_ENGINES =
   pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesPostRequestBodyContentApplicationJsonEngineValues;
 /** one of DATABASE_ENGINES */
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number];
+
+/** the engines an existing database may run, those no longer offered for a new one included */
+export const EXISTING_DATABASE_ENGINES =
+  pathsV1OrganizationsOrgSlugTeamsTeamSlugProjectsProjectSlugStampsStampSlugDatabasesDatabaseSlugGetResponses200ContentApplicationJsonEngineValues;
+/** one of EXISTING_DATABASE_ENGINES */
+export type ExistingDatabaseEngine = (typeof EXISTING_DATABASE_ENGINES)[number];
 
 /** the sizes a database comes in, smallest first */
 export const DATABASE_SIZES =

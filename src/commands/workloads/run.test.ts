@@ -13,7 +13,7 @@ import {
 const succeeded = workloadRun({ status: "succeeded", exitCode: 0 });
 
 describe("workloads run", () => {
-  it("sends the command with the defaults route's time limit, prints its output and exits 0 when it exits 0", async () => {
+  it("sends the command with the default time limit of an hour, prints its output and exits 0 when it exits 0", async () => {
     const run = await runAgainstApi(
       ["workloads", "run", "web", ...WEB_STAMP, "--", "node", "a.js", "--all"],
       workloadRunsApi(succeeded),
@@ -31,7 +31,7 @@ describe("workloads run", () => {
     assert.equal(run.exitCode, 0);
   });
 
-  it("sends --timeout's duration in seconds, and reads no default then", async () => {
+  it("sends --timeout's duration in seconds", async () => {
     const run = await runAgainstApi(
       ["workloads", "run", "web", ...WEB_STAMP, "--timeout", "90m", "--", "ls"],
       workloadRunsApi(succeeded),
@@ -39,12 +39,6 @@ describe("workloads run", () => {
     assert.deepEqual(
       run.requests.find((request) => request.method === "POST")?.body,
       { command: "ls", timeoutSeconds: 5400 },
-    );
-    assert.equal(
-      run.requests.some((request) =>
-        request.path.endsWith("/workload-defaults"),
-      ),
-      false,
     );
   });
 

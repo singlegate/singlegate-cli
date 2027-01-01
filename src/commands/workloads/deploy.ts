@@ -94,7 +94,7 @@ async function deploy(
       deployment,
       key,
       opts,
-      `Deployment ${deployment.id} of ${buildText(build)} is ${deployment.status}.`,
+      `Deployment ${deployment.id} of ${buildText(build)} is ${deployment.serving ?? deployment.status}.`,
     );
   });
 }

@@ -24,7 +24,7 @@ import {
   SESSION_REASON_HELP,
   SESSION_TTL_LIMITS_HELP,
 } from "../constants/session";
-import type { ApiResponseBody } from "../api/types";
+import { DATABASE_DEFAULTS } from "../constants/databases";
 
 /** what `db connect` and `db psql` take to open a session */
 export interface SessionOptions extends CommandOptions {
@@ -108,19 +108,17 @@ export const withSessionOptions = (command: Command) =>
     )
     .option("--reason <text>", SESSION_REASON_HELP);
 
-/** what getDatabaseDefaults offers a new database */
-export type DatabaseDefaults = ApiResponseBody<"getDatabaseDefaults", 200>;
-
 /**
- * a create body with its variable prefix: the one given (in the file or --env-prefix, empty for none), else the
- * API's default from getDatabaseDefaults, as the console fills it in. The API requires it and never fills it in
+ * a create body with DATABASE_DEFAULTS' value for each of its fields that neither --file nor a flag gave (the
+ * variable prefix, storage, machine tier, backup retention and deletion protection), as the console fills them in.
+ * A value given is kept, an empty prefix included. The API requires each and never fills one in
  */
-export function withDefaultEnvPrefix(
+export function withDatabaseDefaults(
   body: Record<string, unknown>,
-  defaults: DatabaseDefaults,
 ): Record<string, unknown> {
-  if (body.envPrefix !== undefined) {
-    return body;
+  const filled: Record<string, unknown> = { ...body };
+  for (const [field, value] of Object.entries(DATABASE_DEFAULTS)) {
+    if (filled[field] === undefined) filled[field] = value;
   }
-  return { ...body, envPrefix: defaults.envPrefix };
+  return filled;
 }

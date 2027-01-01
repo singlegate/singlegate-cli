@@ -39,6 +39,7 @@ singlegate environments update production --protected --deploy-access admins
 singlegate regions                                                                 # the organization's regions
 singlegate regions create us --cloud aws --location us-east                        # us-east itself is Singlegate's
 singlegate stamps available --project shop                                         # where a project may place workloads
+singlegate stamps outbound-addresses --project shop --stamp production.us-east     # the addresses its workloads call from
 singlegate clouds                                                                  # your private clouds
 singlegate stamps create --environment qa --region us --private-cloud <name>       # on one of them
 singlegate stamps clouds add qa.us --private-cloud <name>                          # more room
@@ -47,7 +48,13 @@ singlegate stamps clouds remove qa.us --private-cloud <name>                    
 
 In a protected environment nothing deploys automatically: builds are made from git as anywhere else, and a person
 releases each one with `singlegate workloads deploy`. `--deploy-access` says who may deploy in an environment:
-`developers_and_admins` or `admins`. `environments create` takes the platform's defaults for both unless you pass them.
+`developers_and_admins` or `admins`. Without `--protected`, `environments create` makes an unprotected environment
+that developers and admins deploy to.
+
+`stamps outbound-addresses` prints the public IPv4 addresses and IPv6 ranges a project's workloads in a stamp call
+other services from, to give a partner for its allowlist. Every workload on that cloud shares them: on Singlegate's
+cloud, other customers' workloads call from them too. A cloud's addresses are recorded when it is set up; until then
+the command says so.
 
 ## Create a project
 
@@ -80,7 +87,7 @@ no `--org`, `--project` or `--stamp`:
 ```bash
 singlegate orgs                              # your organizations
 singlegate orgs switch <slug>                # the organization commands use by default
-singlegate orgs create "Acme Labs"           # your own organization and its first team (--team), with the platform's default environments
+singlegate orgs create "Acme Labs"           # your own organization and its first team (--team, default Main), with the environments every organization starts with
 singlegate orgs update --no-platform-stamps  # turn Singlegate's stamps off for all its teams (--platform-stamps: on)
 singlegate projects                          # the organization's projects
 cd ~/code/shop && singlegate projects link --stamp staging.us-east
@@ -121,18 +128,30 @@ singlegate workloads  # list them in the stamp
 singlegate workloads info web
 singlegate workloads create --stamp staging.us-east --name web --type service \
   --repo <repo id> --git-installation <id> --branch release --trigger 'tag:v*'
-singlegate workloads update web --health-check-path /healthz --build-size medium
+singlegate workloads update web --health-check-path /healthz --build-size large
+singlegate workloads update web --connect database:orders --connect kv:sessions
+singlegate workloads update web --connections none
 singlegate workloads update web --branch main --auto-deploy
 singlegate workloads update web --stamp production.us-east --replicas 3 --cpu 500 --memory 1024
 singlegate workloads delete web --stamp staging.eu
 ```
 
 - `--type` is `service`, `worker`, `cron` (a scheduled job) or `frontend`.
-- What `create` is not given comes from the API's defaults: the size and machine tier, and the stamp's environment's
-  suggested branch with the default auto deploy and triggers.
-- `workloads update` changes any setting: `--name` (changes nothing that runs), `--health-check-path`, `--build-size small|medium|large` (from the next
-  build), `--replicas` (copies to run), `--cpu` (CPU per replica in thousandths: 500 is 0.5 CPU), `--memory` (memory
-  per replica in MB: 1024 is 1 GB), `--machine-tier`, `--branch`, `--auto-deploy` and `--trigger`.
+- What `create` is not given, the CLI fills in with the platform's defaults: 0.1 CPU and 256 MB for one replica on
+  economy machines (none for a static frontend), `medium` builds, and the stamp's environment's suggested branch with
+  the default auto deploy and triggers.
+- `--build-size small|medium|large` says how much memory its builds get, on `create` (default `medium`) and `update`
+  (from the next build).
+- `--connections all|none|specific` says which of its stamp's databases and KV stores a workload connects to: it
+  receives their variables (`DATABASE_*`, `REDIS_*`) and may reach them, and no others. A frontend starts with `none`
+  (a static one always has `none`); every other type with `all`, those created later included.
+- `--connect database:<name>` and `--connect kv:<name>` (repeatable) name the resources it connects to, by name, and
+  mean `specific`; on `update` they replace the whole list. `--connect` is refused with `--connections all` or `none`.
+  A change restarts the workload's replicas. `workloads info` shows the mode and what it connects to.
+- `workloads update` changes any setting: `--name` (changes nothing that runs), `--health-check-path`,
+  `--build-size`, `--replicas` (copies to run), `--cpu` (CPU per replica in thousandths: 500 is 0.5 CPU), `--memory`
+  (memory per replica in MB: 1024 is 1 GB), `--machine-tier`, `--connections`, `--connect`, `--branch`,
+  `--auto-deploy` and `--trigger`.
 - A protected environment refuses auto deploy; a frontend needs a branch.
 
 ## Build and deploy
@@ -235,10 +254,14 @@ Logs need the logs permission, and a shell the developer or admin role.
 ```bash
 singlegate db                           # list them
 singlegate db info orders
-singlegate db create --name orders --engine postgres --engine-version 17 --size db-xs --db-name orders --master-username orders_admin
+singlegate db create --name orders --engine postgres --engine-version 18 --size db-xs --db-name orders --username orders_app
 singlegate db psql orders --role write  # psql (or mysql), signed in; access closes on exit
 singlegate db connect orders            # a local port for any client, with a short-lived password
 ```
+
+`db create` sends what `--file` and the flags do not give as: no variable prefix (`DATABASE_URL`), 20 GB of storage,
+standard machines, 7 days of backups and deletion protection on. A workload receives a database's variables only if
+it connects to it (`--connections`, under Workloads).
 
 A database comes in Singlegate's sizes, fixed once it is created: `db-xs` (2 shared CPU, 1 GB), `db-s` (2 shared CPU,
 2 GB), `db-m` (2 shared CPU, 4 GB), `db-l` (2 CPU, 8 GB), `db-xl` (4 CPU, 16 GB), `db-2xl` (8 CPU, 32 GB), and with more
@@ -271,7 +294,8 @@ singlegate workloads domains add web --hostname www.example.com --primary
 
 `--type` is `ebs`, a disk that attaches to one replica (the default), or `efs`, shared storage. Storage is protected
 from deletion unless you pass `--no-deletion-protection`, and keeps daily backups for 7 days unless
-`--backup-retention-days` says otherwise. `workloads domains add` prints the DNS records to create.
+`--backup-retention-days` says otherwise. `workloads domains add` prints the hostname's DNS records with the status
+of each.
 
 ## Workload identity
 
