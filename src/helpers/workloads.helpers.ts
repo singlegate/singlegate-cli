@@ -101,7 +101,8 @@ const sleep = (ms: number) =>
  * prints a build's or deployment's log as it is written, until the run completes. Each read waits on the server
  * for new lines and the next starts after the cursor. A read that times out, loses its connection or gets a 5xx
  * is retried with backoff; after several in a row it gives up with LogStreamLostError, though the run continues
- * on the platform. Any other answer is final and thrown by `fail`
+ * on the platform. Any other answer is final and thrown by `fail`. With `stopWhenCaughtUp` it prints what is written
+ * so far and stops at the first read that brings nothing. Returns whether the log is complete
  */
 export async function followPipelineLog(
   readPage: (
@@ -113,8 +114,10 @@ export async function followPipelineLog(
     /** turns a final non-200 answer into the error to throw */
     fail: (result: ApiResult) => Error;
     wait?: (ms: number) => Promise<void>;
+    /** stop once a read brings nothing new, instead of waiting for the run to complete */
+    stopWhenCaughtUp?: boolean;
   },
-): Promise<void> {
+): Promise<boolean> {
   const wait = options.wait ?? sleep;
   let after: string | undefined;
   let failures = 0;
@@ -146,8 +149,11 @@ export async function followPipelineLog(
       write(entry.content);
     }
     if (page.cursor) after = page.cursor;
-    if (page.complete) return;
-    if (page.entries.length === 0) await wait(MIN_EMPTY_PAGE_MS);
+    if (page.complete) return true;
+    if (page.entries.length === 0) {
+      if (options.stopWhenCaughtUp) return false;
+      await wait(MIN_EMPTY_PAGE_MS);
+    }
   }
 }
 
@@ -162,15 +168,20 @@ const logReadFailure = ({ error, response }: ApiResult) =>
     response.status === 404 ? EXIT.notFound : EXIT.failure,
   );
 
-/** follows a run's log; a lost stream is reported as that, not as the run failing, since the run goes on */
+/**
+ * follows a run's log; a lost stream is reported as that, not as the run failing, since the run goes on. With
+ * `stopWhenCaughtUp` it prints what is written so far instead. Returns whether the log is complete
+ */
 export async function follow(
   readPage: Parameters<typeof followPipelineLog>[0],
   opts: CommandOptions,
   checkCommand: string,
-): Promise<void> {
+  stopWhenCaughtUp = false,
+): Promise<boolean> {
   try {
-    await followPipelineLog(readPage, logWriter(opts), {
+    return await followPipelineLog(readPage, logWriter(opts), {
       fail: logReadFailure,
+      stopWhenCaughtUp,
     });
   } catch (error) {
     if (!(error instanceof LogStreamLostError)) throw error;
@@ -471,6 +482,8 @@ export function workloadCreateBody(
     branch: _branch,
     sourceByWorkloadType: _sourceByType,
     definitionByWorkloadType: _definitionByType,
+    // the time limit of a one-off run (`workloads run`), which a workload's own settings do not hold
+    runTimeoutSeconds: _runTimeoutSeconds,
     ...definition
   } = defaults;
   // the workload as the file and flags define it, which says whether it runs on machines

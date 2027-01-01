@@ -13,6 +13,12 @@ export const CONFIRM_FLAG = "--yes";
 /** the exit status of a process stopped by Ctrl-C, for a question that was cancelled */
 export const CANCELLED_EXIT = 130;
 
+/** the exit status of a command stopped by Ctrl-C while it waited on the platform */
+export const INTERRUPTED_EXIT = 130;
+
+/** the word that ends a command line's options: every word after it is an argument, taken as it is */
+export const END_OF_OPTIONS = "--";
+
 /** options a searchable list shows at once; typing narrows the rest */
 export const SELECT_PAGE_SIZE = 12;
 

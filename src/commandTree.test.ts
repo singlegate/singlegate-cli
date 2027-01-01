@@ -86,6 +86,7 @@ const TREE = [
   "workloads list",
   "workloads logs",
   "workloads restart",
+  "workloads run",
   "workloads shell",
   "workloads update",
   "workloads canary",
@@ -102,6 +103,11 @@ const TREE = [
   "workloads identity remove",
   "workloads identity setup",
   "workloads identity show",
+  "workloads runs",
+  "workloads runs cancel",
+  "workloads runs info",
+  "workloads runs list",
+  "workloads runs logs",
 ];
 
 /** the groups that list when run with no subcommand */
@@ -119,6 +125,7 @@ const LIST_BY_DEFAULT = [
   "tokens",
   "workloads",
   "workloads identity",
+  "workloads runs",
 ];
 
 /** what a run of the CLI wrote and how it ended */

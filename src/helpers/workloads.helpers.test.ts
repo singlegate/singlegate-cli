@@ -70,7 +70,10 @@ describe("followPipelineLog", () => {
   const fail = ({ response }: ApiResult) =>
     new Error(`refused ${response.status}`);
 
-  function follow(responses: Array<ApiResult | Error>) {
+  function follow(
+    responses: Array<ApiResult | Error>,
+    stopWhenCaughtUp = false,
+  ) {
     const asked: Array<string | undefined> = [];
     const written: string[] = [];
     const waits: number[] = [];
@@ -89,6 +92,7 @@ describe("followPipelineLog", () => {
           waits.push(ms);
           return Promise.resolve();
         },
+        stopWhenCaughtUp,
       },
     );
     return { run, asked, written, waits };
@@ -104,6 +108,25 @@ describe("followPipelineLog", () => {
     assert.deepEqual(f.asked, [undefined, "c1", "c1"]);
     assert.deepEqual(f.written, ["step 1\n", "done\n"]);
     assert.deepEqual(f.waits, [1_000]);
+  });
+
+  it("says whether the log is complete, and stops at the first empty read when only catching up", async () => {
+    const whole = follow([page(["done\n"], "c1", true)], true);
+    assert.equal(await whole.run, true);
+
+    const soFar = follow(
+      [
+        page(["step 1\n"], "c1", false),
+        page(["step 2\n"], "c2", false),
+        page([], null, false),
+        page(["never read\n"], "c3", true),
+      ],
+      true,
+    );
+    assert.equal(await soFar.run, false);
+    assert.deepEqual(soFar.asked, [undefined, "c1", "c2"]);
+    assert.deepEqual(soFar.written, ["step 1\n", "step 2\n"]);
+    assert.deepEqual(soFar.waits, []);
   });
 
   it("retries a 5xx or a lost connection from the same cursor", async () => {
@@ -368,6 +391,7 @@ describe("workloadTypeDefaults", () => {
   const defaults = {
     buildTimeoutMinutes: 60,
     buildConcurrencyLimit: 1,
+    runTimeoutSeconds: 3600,
     size: {
       replicas: 1,
       cpuRequest: 250,
@@ -433,6 +457,7 @@ describe("workloadCreateBody", () => {
   const defaults = {
     buildTimeoutMinutes: 60,
     buildConcurrencyLimit: 1,
+    runTimeoutSeconds: 3600,
     size,
     branch: "main",
     sourceByWorkloadType: {
@@ -468,6 +493,23 @@ describe("workloadCreateBody", () => {
       ),
       { ...filledIn, name: "api", workloadType: "worker" },
     );
+  });
+
+  it("leaves out the defaults that are not a workload's settings, which the API would refuse", () => {
+    const body = workloadCreateBody(
+      defaults,
+      undefined,
+      { name: "api", workloadType: "worker" },
+      typeDefaults,
+    );
+    for (const field of [
+      "runTimeoutSeconds",
+      "size",
+      "sourceByWorkloadType",
+      "definitionByWorkloadType",
+    ]) {
+      assert.equal(field in body, false, field);
+    }
   });
 
   it("keeps a value the caller gives over the default", () => {
